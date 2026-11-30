@@ -173,7 +173,7 @@ pip install -r scripts/requirements.txt
 
 ## 変更履歴
 
-### 0.7.2
+### 0.7.3
 
 AI-200 の L0-1 の制作（2026-11-28）で見つかった3点を直した。
 
