@@ -58,6 +58,8 @@
 | OCR が1字の残り・上端で切れた行・小さい字・アバターを読めず 0 件で通る（4回） | コンタクトシートの全数目視と、上端・下端・塗った所の拡大 | 組み立ての前 | `record-practice-screen` |
 | UI の状態を塗りで隠す（preview の札など） | `transcript-reviewer` の観点 | 台本の確定前 | `record-practice-screen` |
 | 機能紹介に画面が無い（図だけ） | 初学者役・slide-reviewer の観点 | 台本の段階で「どの枚にどの画面」 | `quality-standards.md` 29 |
+| 同じ説明のくり返し・わざわざ説明しなくていいこと・AI くさい決まり文句（受講者のレビュー★1。実践33本を作り直した） | `japanese-check.md` の「台本で直すもの」の grep と1文ずつの読み、`transcript-reviewer` の観点14 | 台本の確定前（音声の前）。当たった文をすべて直したか、残す理由がある | `japanese-check.md`・`make-practice-movie` の「実践の型」 |
+| 公開後に、型の良し悪しを数字で確かめていない（★1のレビューが来てから気づいた） | Udemy の講義ごとの視聴中断・視聴時間 | 公開・差し替えの4週後に、差し替え前の基準値と比べる | `publish-video-course` §6 |
 
 ## 2. 教訓ファイル（講座側に1つ）
 
