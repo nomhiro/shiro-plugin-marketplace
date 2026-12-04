@@ -71,6 +71,9 @@ def build(course: course_config.Course, unit: Path) -> int:
     for label, cmd, tail in steps:
         print(f"  {label}")
         if run(cmd, unit, env, tail) != 0:
+            if label == "slides.py":
+                # 語が見つからない KeyError は1つ目で止まるので、引いている語を全部まとめて出す（録り直しで綴りが変わったとき）
+                run([sys.executable, str(HERE / "check_phrases.py"), "."], unit, env, 40)
             print(f"FAIL: {unit.name}: {label}")
             return 1
     # 検査の段は結果の行を出すだけで止めない（警告でも 0 以外を返すものがある）。出た行を読んで直す
