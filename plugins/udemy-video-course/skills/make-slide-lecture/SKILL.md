@@ -66,7 +66,8 @@ python $S/make_unit.py <unit> "<タイトル>" <doc-id>       # 入れ物（既�
    python $S/dump_beats.py <unit>
    ```
    - 録り直すのは**明らかな誤読（疑う読みが過半数）と文の脱落だけ**。STT の揺れで録り直さない（`references/tts-readings.md`「読みの確認を過剰にしない」）
-   - 誤読した語は `tts-readings.tsv` に足して `--only <frame>` で作り直す。読めた時点で止める（`redo_until.py`）
+   - 誤読した語は `tts-readings.tsv` に足して `--only <frame>` で作り直す。読めた時点で止める（`redo_until.py`。英字の語は `--hira 正しい読み,疑う読み`）
+   - 辞書が TTS へ渡る文字列に当たっていても、誤読が直らないことがある。辞書を足したら音で数える（hira_narrow）
 4. **画面** `slides.py` を書く（`render_pages`・`E(frame, "語")`・`s.reveal`）。`new_storyboard.py` で器を作ったら sync-durations をもう一度回す
 5. **組んで検査する**
    ```bash
@@ -75,6 +76,7 @@ python $S/make_unit.py <unit> "<タイトル>" <doc-id>       # 入れ物（既�
    python $S/check_idle.py videos/<unit>
    python $S/check_late_reveals.py videos/<unit>
    python $S/check_nth.py videos/<unit>
+   python $S/check_phrases.py videos/<unit>   # E() の語が _beats.md に全部あるか（録り直したあとに）
    python $S/check_spacing.py videos/<unit>
    python $S/sheet.py <unit> 1 4 7 ...    # 着地の画像を並べて Read で見る
    python $S/slide_table.py videos/<unit> --write <ユニット doc>

@@ -1,6 +1,11 @@
 """誤読した行を、STT で『読めた』と判定できるまで作り直す（読めた時点で止める。読めた版を上書きしない）。
 
     python redo_until.py <unit-slug> <frame> --need 語1,語2 [--ban 語3,語4] [--max 6]
+    python redo_until.py <unit-slug> <frame> --hira のんに,なにに [--max 6]
+
+--hira: 正しい読み,疑う読み1,疑う読み2…（ひらがな）。hira_narrow.py の狭い窓で数え、正しい読みが1回以上出て、
+        疑う読みが半分以下なら「読めた」。英字の語（none など）は STT が綴りで返すので --need では判定できない。
+        hira_narrow は Vertex AI の Gemini を呼ぶ（環境変数 GOOGLE_CLOUD_PROJECT）。--need・--ban と一緒に使うと両方を満たすまで回す
 
 --need: STT の書き起こしに**全部入っている**こと（小文字化・空白除去で比べる。例: auc,過学習）
 --ban : 入っていてはいけない語（誤読の綴り。例: 英雄,競売）
@@ -30,6 +35,7 @@ def main(argv):
     ap.add_argument("--need", default="")
     ap.add_argument("--ban", default="")
     ap.add_argument("--max", type=int, default=6)
+    ap.add_argument("--hira", default="", help="正しい読み,疑う読み…（ひらがな。hira_narrow.py で数える）")
     a = ap.parse_args(argv[1:])
     need = [norm(x) for x in a.need.split(",") if x]
     ban = [norm(x) for x in a.ban.split(",") if x]
@@ -37,6 +43,13 @@ def main(argv):
     import os
     env = {**os.environ, **env}
     proj = str(course_config.load().unit(a.unit))
+    hira = [x for x in a.hira.split(",") if x]
+    if a.hira and len(hira) < 2:
+        print("--hira は「正しい読み,疑う読み」の2つ以上", file=sys.stderr)
+        return 2
+    if not (need or ban or hira):
+        print("--need・--ban・--hira のどれかを指定する", file=sys.stderr)
+        return 2
     for i in range(1, a.max + 1):
         subprocess.run([sys.executable, str(HERE / "tts.py"), proj, "--only", str(a.frame)],
                        capture_output=True, env=env)
@@ -45,11 +58,25 @@ def main(argv):
         line = next((l for l in out.splitlines() if re.match(rf"\s*{a.frame}\s", l)), "")
         n = norm(line)
         ok = all(x in n for x in need) and not any(x in n for x in ban)
+        if ok and hira:
+            ok, counts = hira_ok(proj, a.frame, hira, env)
+            line = f"{counts}  {line.strip()}"
         print(f"try {i}: {'OK' if ok else 'NG'}  {line.strip()[:200]}")
         if ok:
             return 0
     print("読めた版が得られなかった（最後の版を残した）→ 耳で確かめる語として報告する")
     return 2
+
+
+def hira_ok(proj: str, frame: int, hira: list[str], env: dict) -> tuple[bool, str]:
+    """hira_narrow.py で数える。正しい読みが1回以上 かつ 終了コード 0（疑う読みが半分以下）で読めたとする。"""
+    wav = Path(proj) / "assets" / "voice" / f"{frame:02d}.wav"
+    r = subprocess.run([sys.executable, str(HERE / "hira_narrow.py"), str(wav), *hira],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, timeout=900)
+    counts = next((l for l in r.stdout.splitlines() if l.startswith("数:")), "数: （出力なし）")
+    m = re.search(rf"{re.escape(hira[0])}=(\d+)", counts)
+    good = int(m.group(1)) if m else 0
+    return r.returncode == 0 and good > 0, counts
 
 
 if __name__ == "__main__":
