@@ -92,6 +92,9 @@ def main(argv: list[str]) -> int:
     frames = [a.frame] if a.frame else sorted(spoken)
     targets = [t.strip() for t in a.find.split(",")] if a.find else []
 
+    import stt_watchdog  # 2026-12-07: 処理全体の上限（recognize の timeout だけでは止まることがある）
+    stt_watchdog.start(len(frames), "word_times.py")
+
     from google.cloud import speech
 
     client = speech.SpeechClient()

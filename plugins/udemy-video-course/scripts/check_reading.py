@@ -168,6 +168,9 @@ def main(argv: list[str]) -> int:
     spoken = spoken_by_frame(script)
     frames = [a.frame] if a.frame else sorted(spoken)
 
+    import stt_watchdog  # 2026-12-07: 処理全体の上限（AI-200 で4時間返らなかった）
+    stt_watchdog.start(len(frames), "check_reading.py")
+
     from google.cloud import speech
 
     client = speech.SpeechClient()

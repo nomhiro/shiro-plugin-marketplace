@@ -364,6 +364,14 @@ def main(argv: list[str]) -> int:
     )
     print(f"読みの辞書: {len(READINGS)} 語")
     print(f"台詞: {len(spoken)} 行" + (f"（うち {sorted(only)} のみ生成）" if only else ""))
+    # 2026-12-07 AI-200 L6-6: 辞書に句が無い `az monitor` の az を「アジュール」と読んだ（az login・az acr などは句で直してある）。
+    # 置き換えたあとも単独の az が残っている行を、音声を作る前に知らせる
+    for frame in sorted(spoken):
+        if only is not None and frame not in only:
+            continue
+        for m in re.finditer(r"(?<![A-Za-z])az\s+[a-z][\w-]*", apply_readings(spoken[frame])):
+            print(f"WARN frame {frame}: 読みの辞書に当たらない「{m.group(0)}」が残っている（単独の az は「アズ」「アジュール」と読まれる）。"
+                  f"tts-readings.tsv に「{m.group(0)}」の句を足してから作る")
 
     if a.dry_run:
         for frame in sorted(spoken):

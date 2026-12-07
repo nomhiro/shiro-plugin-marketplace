@@ -88,10 +88,15 @@ def main(argv: list[str]) -> int:
     dur = {v["frame"]: v["duration_s"] for v in meta["voices"]}
 
     print("word_times.py を実行（Speech-to-Text）…")
-    r = subprocess.run(
-        [sys.executable, str(Path(__file__).resolve().parent / "word_times.py"), str(unit)],
-        capture_output=True, text=True, encoding="utf-8", errors="replace",
-    )
+    for attempt in (1, 2):
+        r = subprocess.run(
+            [sys.executable, str(Path(__file__).resolve().parent / "word_times.py"), str(unit)],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+        )
+        # 2026-12-07: word_times.py は処理全体の上限（stt_watchdog）を超えると 124 で止まる。1回だけ自動でやり直す
+        if r.returncode != 124 or attempt == 2:
+            break
+        print("word_times.py が上限時間で止まった。もう一度回す…")
     if r.returncode != 0:
         print(r.stdout[-2000:], r.stderr[-2000:])
         return 1

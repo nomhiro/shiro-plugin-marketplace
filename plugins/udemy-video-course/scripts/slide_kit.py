@@ -272,6 +272,10 @@ class Slide:
         if at > self.duration:
             raise ValueError(f"{self.id}: {name} の着地 {at}s が尺 {self.duration}s を超える")
         gid = f"{self.p}-{name}"
+        if any(b[0] == gid for b in self.beats):
+            # 2026-12-07 AI-200 L6-6 F5: 同じ名前を2回使うと HTML の id が重なり、後の層が描き直して、ほかの枠が最後まで見えなかった
+            # （unit_build も検査も通り、2つのレビューで初めて見つかった）
+            raise ValueError(f"{self.id}: リビールの名前 {name} が同じ枚で2回使われている（id が重なり、ほかの枠が見えなくなる）。別の名前にする")
         if at - FADE < XFADE:
             raise ValueError(f"{self.id}: {name} のフェード開始 {at - FADE:.2f}s が切り替えの窓（{XFADE}s）に入る")
         if self.beats and at < max(b[1] for b in self.beats) - 0.05 and getattr(self, "strict_order", False):
