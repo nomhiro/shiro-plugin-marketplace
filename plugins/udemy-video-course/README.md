@@ -173,6 +173,24 @@ pip install -r scripts/requirements.txt
 
 ## 変更履歴
 
+### 0.7.6
+
+AI-200 の L2-1 の制作（2026-12-04）で手間がかかった3点を、道具とレビューの依頼文に入れた。
+
+- `redo_until.py --hira 正しい読み,疑う読み…`：英字の語の誤読（none を「なに」と読むなど）を、`hira_narrow.py` の狭い窓で数えて判定する。
+  STT は英字を綴りで返すので、`--need` では読めたかを判定できなかった。正しい読みが1回以上出て、疑う読みが半分以下なら止める
+- `check_phrases.py`（新規）：slides.py に書いた `E(frame, "語", nth)` を全部引いて、_beats.md に無い語を一度に並べる。
+  1行を録り直すと、ほかの行も STT の綴りが変わることがあり、最初の KeyError で止まるたびに直していた。
+  `unit_build.py` は slides.py が失敗したときにこれを呼ぶ
+- `templates/quiz-review_prompt.md` 見る点8：レビュー役の直し案を表に通すときに確かめる3つ（形の多数派・問いの写し・正解だけ最長）を書いた。
+  前の回の案をそのまま採った問いが、確認の回で高になった
+- `slide_kit.py` の `text()`：行頭の空白を改行しない空白に置き換える。SVG が行頭の空白を詰めるので、コードの字下げ（with の中の行など）が消えていた（AI-200 の L2-1・L2-4・L3-1・L6-4 で、毎回手で改行しない空白を書いていた）
+- `slide_kit.sync_voiceover(unit)`（新規）と `make_bridge.py` の slides.py の雛形：区切りの札を組むたびに、STORYBOARD.md の voiceover を SCRIPT.md の読み上げの行に合わせる。台本を直しても、STORYBOARD に make_bridge の雛形の文が残っていた（AI-200 の L6-1・L6-4）。既にある区切りの札の slides.py には入らない（作り直すか、`sync_voiceover(UNIT)` の1行を足す）
+- `slide_kit.py` の `reveal()`：1枚の中で同じ名前の reveal を2回使ったら止める。HTML の id が重なり、後の層が描き直して、ほかの枠が最後まで見えなかった（AI-200 の L6-6。組み立ても検査も通り、2つのレビューで初めて見つかった）
+- `tts.py`：読みの辞書で置き換えたあとも単独の `az <サブコマンド>` が残っている行を、音声を作る前に WARN で知らせる。辞書に句の無い `az monitor` の az を「アジュール」と読んだ（AI-200 の L6-6）
+- `stt_watchdog.py`（新規）：音声認識を呼ぶ `word_times.py`・`check_reading.py` に、処理全体の上限時間を置く（既定 120 + 90 × ファイル数 秒。環境変数 `STT_DEADLINE_S` で変えられる）。超えたら終了コード 124 で止まる。
+  1回の recognize の timeout だけでは止まらず、check_reading が4時間、make_beats が10分以上返らなかった。`make_beats.py` は 124 のとき1回だけやり直す
+
 ### 0.7.5
 
 台本に入れないもの（くり返し・わざわざ説明しなくていいこと・AI くさい言い方）を、型・検査・レビューの観点にした。

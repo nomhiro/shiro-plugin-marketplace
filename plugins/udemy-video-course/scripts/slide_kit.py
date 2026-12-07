@@ -272,6 +272,10 @@ class Slide:
         if at > self.duration:
             raise ValueError(f"{self.id}: {name} の着地 {at}s が尺 {self.duration}s を超える")
         gid = f"{self.p}-{name}"
+        if any(b[0] == gid for b in self.beats):
+            # 2026-12-07 AI-200 L6-6 F5: 同じ名前を2回使うと HTML の id が重なり、後の層が描き直して、ほかの枠が最後まで見えなかった
+            # （unit_build も検査も通り、2つのレビューで初めて見つかった）
+            raise ValueError(f"{self.id}: リビールの名前 {name} が同じ枚で2回使われている（id が重なり、ほかの枠が見えなくなる）。別の名前にする")
         if at - FADE < XFADE:
             raise ValueError(f"{self.id}: {name} のフェード開始 {at - FADE:.2f}s が切り替えの窓（{XFADE}s）に入る")
         if self.beats and at < max(b[1] for b in self.beats) - 0.05 and getattr(self, "strict_order", False):
@@ -309,6 +313,8 @@ class Slide:
         overlap=True は**意図した重ね**（教材ページで薄い行の上に強調の行を重ねる、など）。
         `data-layout-allow-overlap` を**その要素自身に**付ける（祖先に付けても効かない。CLAUDE.md 8e）。"""
         wgt = 700 if bold else 400
+        # 行頭の空白は SVG で詰められる（コードの字下げが消える）。改行しない空白に置き換えて残す
+        s = re.sub(r"^ +", lambda m: "\u00a0" * len(m.group()), s)
         w = self.fonts.width(s, size, wgt)
         if fit is not None and w > fit:
             raise ValueError(f"{self.id}: 「{s}」{size}cqw の幅 {w:.0f}px が枠 {fit:.0f}px を超える")
@@ -596,6 +602,27 @@ def render_pages(unit: Path, D: dict, pages, out: Path, lead_fn=None, compact: b
             plan[n] = (title, tr)
             print(f"  p{pi + 1} {s.id}.html  reveals={len(s.beats)}  D={s.duration:g}s  in={tr}")
     _sync_storyboard(unit, plan)
+
+
+def sync_voiceover(unit: Path):
+    """STORYBOARD.md の各フレームの voiceover だけを SCRIPT.md の読み上げの行に合わせる（scene などは触らない）。
+    render_pages を使わない枚（make_bridge の区切りの札）から呼ぶ。台本を直したあとに雛形の文が残らないように。"""
+    import sys as _sys
+    _sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from tts import spoken_by_frame
+    spoken = spoken_by_frame(Path(unit) / "SCRIPT.md")
+    p = Path(unit) / "STORYBOARD.md"
+    raw = p.read_bytes()
+    crlf = b"\r\n" in raw
+    sb = raw.decode("utf-8").replace("\r\n", "\n")
+    blocks = re.split(r"(?m)^(?=## Frame \d+ — )", sb)
+    for i, b in enumerate(blocks):
+        m = re.match(r"## Frame (\d+) — ", b)
+        if m and int(m.group(1)) in spoken:
+            vo = spoken[int(m.group(1))].replace('"', "”")
+            blocks[i] = re.sub(r'(?m)^- voiceover: .*$', lambda _m: f'- voiceover: "{vo}"', b, count=1)
+    sb = "".join(blocks)
+    p.write_bytes((sb.replace("\n", "\r\n") if crlf else sb).encode("utf-8"))
 
 
 def _sync_storyboard(unit: Path, plan: dict):
