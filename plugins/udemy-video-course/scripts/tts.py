@@ -39,6 +39,8 @@ Gemini-TTS は**漢字をそのまま読む**（実測 5.26字/秒・56行）。
 
 話者・モデル・指示書・読みの辞書の場所は `course.yaml` の tts（course_config.py）。
 作った直後に `<audio_backup_dir>/<日付>/<unit>/after-tts/` へ `assets/voice` と `audio_meta.json` を写す（`--no-backup` で止める）。
+作る行の台詞が前に録ったときと違えば、消えた言い方（3字以上）が slides.py に残っていないかを WARN で知らせる（0.7.7。止めない）。
+前の台詞は audio_meta.json の `voices[].text`（0.7.7 から書く）と STORYBOARD.md の voiceover（slides.py を組み直すまで前の台詞が残る）。
 
 ## 止まったまま戻らないことへの対処（0.7.2）
 
@@ -372,6 +374,15 @@ def main(argv: list[str]) -> int:
         for m in re.finditer(r"(?<![A-Za-z])az\s+[a-z][\w-]*", apply_readings(spoken[frame])):
             print(f"WARN frame {frame}: 読みの辞書に当たらない「{m.group(0)}」が残っている（単独の az は「アズ」「アジュール」と読まれる）。"
                   f"tts-readings.tsv に「{m.group(0)}」の句を足してから作る")
+    # 0.7.7（2026-12-07 AI-200 の末尾のユニット）: 台本の言い方を直して --only で録り直したが、slides.py の画面に前の言い方が残っていた。
+    # 前の台詞から消えた言い方が slides.py にあれば知らせる（止めない。前の台詞の取り方は check_phrases.previous_texts）
+    try:
+        from check_phrases import reworded_warnings
+
+        for w in reworded_warnings(project, {f: t for f, t in spoken.items() if only is None or f in only}):
+            print(w)
+    except Exception as e:  # noqa: BLE001  検査の失敗で音声づくりを止めない
+        print(f"（消した言い方の検査を飛ばした: {type(e).__name__}: {e}）")
 
     if a.dry_run:
         for frame in sorted(spoken):
@@ -426,7 +437,8 @@ def main(argv: list[str]) -> int:
             continue
         dur = round(write_wav(out, pcm), 3)
         total += dur
-        voices.append({"frame": frame, "path": rel, "duration_s": dur, "words": []})
+        # text は録った台詞（読みの辞書で置き換える前）。次に録り直すとき、消した言い方を slides.py から探すのに使う（0.7.7）
+        voices.append({"frame": frame, "path": rel, "duration_s": dur, "words": [], "text": text})
         made.append(rel)
         note = "  ← ★スタイル指示なしへ縮退" if fell_back else ""
         if fell_back:

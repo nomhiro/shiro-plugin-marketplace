@@ -3,6 +3,8 @@
     python slide_table.py videos/<unit>                 # 表を標準出力へ
     python slide_table.py videos/<unit> --write <doc>   # doc の「## 5.」節を置き換える
 
+終了コード: 0＝出した・書いた／1＝doc に「## 5.」節が無い／2＝ユニットか doc が無い（--write の先がフォルダ・空も 2。0.7.7）
+
 §5 を手で書くと、slides.py を直すたびに食い違う（2026-10-08 に 3-1-1〜3-1-3 で全部陳腐化した）。
 **正本は slides.py**。この表は「語りのどの語で何が現れるか」を人が確かめるための写し。
 
@@ -72,11 +74,22 @@ def main(argv):
     ap.add_argument("unit")
     ap.add_argument("--write", default=None, help="置き換える doc（「## 5.」節）")
     a = ap.parse_args(argv[1:])
-    t = table(Path(a.unit))
-    if not a.write:
+    unit = Path(a.unit)
+    if not (unit / "STORYBOARD.md").is_file():
+        print(f"FAIL: {unit / 'STORYBOARD.md'} が無い（ユニットのパスを確かめる）")
+        return 2
+    t = table(unit)
+    if a.write is None:
         print(t)
         return 0
+    # 0.7.7（2026-12-07 AI-200 lecture-7-1-bridge-2）: doc の無いユニットで --write の先がフォルダになり、
+    # Windows で PermissionError の Traceback になった。書く先が無いと言って 2 で止める（綴りの誤りを成功に見せない）
     doc = Path(a.write)
+    if not a.write.strip() or not doc.is_file():
+        why = "フォルダを指している" if a.write.strip() and doc.is_dir() else "ファイルが無い"
+        print(f"ユニット doc が見つかりません: {a.write or '（空）'}（{why}）。"
+              "区切りの札などは doc が無くてよい（そのときは --write を外す）")
+        return 2
     raw = doc.read_bytes()
     crlf = b"\r\n" in raw
     s = raw.decode("utf-8").replace("\r\n", "\n")

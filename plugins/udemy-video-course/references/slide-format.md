@@ -102,7 +102,7 @@ Hyperframes で1枚ずつ絵を描き、語りに合わせて要素を出す座�
 - 実装は `slide_kit.render_pages(UNIT, D, PAGES, out)`。`PAGES = [(タイトル, 解説文, [(フレーム番号, id, 描く関数), ...]), ...]`。
   **STORYBOARD の voiceover・scene・transition_in も render_pages が合わせる**（手で直さない）。
   前の行の図は `s.past()` の中で同じ関数を呼んで静止で描く（`reveal` が動きを作らない）
-- ユニット doc の §5（絵と語りの対応表）は手で書かず、`slide_table.py videos/<unit> --write <doc>` で作った slides から書き出す（手で書くと slides.py を直すたびに食い違う）
+- ユニット doc の §5（絵と語りの対応表）は手で書かず、`slide_table.py videos/<unit> --write <doc>` で作った slides から書き出す（doc の無い区切りの札は `--write` を外す）（手で書くと slides.py を直すたびに食い違う）
 
 ## 2d. 1ユニット＝1レクチャー
 
@@ -222,7 +222,7 @@ Hyperframes で1枚ずつ絵を描き、語りに合わせて要素を出す座�
 ## 4. 作り方（ワーカー不要）
 
 ```
-台本（SCRIPT.md）→ 初学者役レビュー → 日本語構成チェック → tts.py（直す行は --only。作った直後に自動で退避）
+台本（SCRIPT.md）→ 初学者役レビュー → 日本語構成チェック → tts.py（直す行は --only。作った直後に自動で退避。消した言い方が slides.py に残れば WARN）
   → check_reading / hira_check → pad_audio → check_clicks → make_beats
   → new_storyboard → sync-durations → dump_beats → slides.py（生成元）
   → unit_build.py（compositions/frames/*.html → assemble-index → transitions inject → lint / check → check_crossfade → snapshot）
@@ -263,7 +263,7 @@ Hyperframes で1枚ずつ絵を描き、語りに合わせて要素を出す座�
 | 表示が話し終わりに出る | `check_late_reveals.py`（遅いほう）・`check_nth.py`（同じ語の別の回を引いた早いほう） |
 | 行送りの詰まり | `check_spacing.py` |
 | 図が画面を使い切っていない | `check_coverage.py` |
-| 考えてみようが字面で解ける | `check_quiz_words.py` |
+| 考えてみようが字面で解ける | `check_quiz_words.py`（4択も。小テストは `<L>_quiz.md` を渡す） |
 | 着地の絵の欠陥（空の箱・読まれない語・偏り） | `sheet.py` のコンタクトシートを全数見る・slide-reviewer（エージェント。講座の追加観点は `.claude/slide-reviewer-extra.md`。制作者の指摘をその場で観点に足す。`self-improvement.md` §3） |
 
 ## 7. つまみ
