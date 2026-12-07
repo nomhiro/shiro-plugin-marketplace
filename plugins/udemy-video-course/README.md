@@ -183,7 +183,9 @@ AI-200 の L7-1 と第6章の制作（2026-12-07）で、手で確かめてい�
   「ユニット doc が見つかりません」と出して終了コード 2 で止める。区切りの札は doc が無いので `--write` を外す。ユニットに STORYBOARD.md が無いときも 2
 - `tts.py`：作る行の台詞が前に録ったときと違えば、消えた言い方（かな・漢字・英数字の3字以上）を slides.py で探し、残っていれば行番号つきの WARN を出す（止めない）。
   台本の「届けられなかったもの」を「失敗したもの」に直して `--only` で録り直したが、画面には前の言い方が残っていた。
-  前の台詞は audio_meta.json の `voices[].text`（今回から書く）、無ければ STORYBOARD.md の voiceover。比べる関数は `check_phrases.py` の `reworded_warnings()`
+  前の台詞は audio_meta.json の `voices[].text`（今回から書く）と STORYBOARD.md の voiceover の両方（同じ行を2回録り直しても、slides.py を組み直すまでは知らせる）。
+  画面に短く書いた語（台詞「配信不能の置き場所に残っている」→ 画面「配信不能の置き場所」）も、4字以上の重なりで拾う。比べる関数は `check_phrases.py` の `reworded_warnings()`。
+  `redo_until.py` は tts.py の出力を捨てていたので、1回目の WARN の行だけ見せる
 
 ### 0.7.6
 

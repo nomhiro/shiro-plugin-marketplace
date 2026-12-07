@@ -40,7 +40,7 @@ Gemini-TTS は**漢字をそのまま読む**（実測 5.26字/秒・56行）。
 話者・モデル・指示書・読みの辞書の場所は `course.yaml` の tts（course_config.py）。
 作った直後に `<audio_backup_dir>/<日付>/<unit>/after-tts/` へ `assets/voice` と `audio_meta.json` を写す（`--no-backup` で止める）。
 作る行の台詞が前に録ったときと違えば、消えた言い方（3字以上）が slides.py に残っていないかを WARN で知らせる（0.7.7。止めない）。
-前の台詞は audio_meta.json の `voices[].text`（0.7.7 から書く）、無ければ STORYBOARD.md の voiceover。
+前の台詞は audio_meta.json の `voices[].text`（0.7.7 から書く）と STORYBOARD.md の voiceover（slides.py を組み直すまで前の台詞が残る）。
 
 ## 止まったまま戻らないことへの対処（0.7.2）
 
