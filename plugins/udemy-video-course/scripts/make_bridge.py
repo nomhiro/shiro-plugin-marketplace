@@ -55,7 +55,7 @@ import sys
 from pathlib import Path
 
 UNIT = Path(__file__).resolve().parent
-{parts_block}from slide_kit import Slide, load_durations, Beats, bridge_rows  # noqa: E402
+{parts_block}from slide_kit import Slide, load_durations, Beats, bridge_rows, sync_voiceover  # noqa: E402
 {domain_block}
 D = load_durations(UNIT)
 E = Beats(UNIT)
@@ -74,6 +74,7 @@ def frame1():
     s = Slide(UNIT, "01-bridge", D[1], "このレクチャーの流れ")
     bridge_rows(s, NAMES, NEXT, E(1, PHRASE_PREV), E(1, PHRASE_NEXT))
     (OUT / f"{{s.id}}.html").write_text(s.html(), encoding="utf-8", newline="\\n")
+    sync_voiceover(UNIT)   # 台本を直したあとも、STORYBOARD の voiceover を SCRIPT.md に合わせる
     print(f"  {{s.id}}.html  reveals={{len(s.beats)}}  D={{s.duration:g}}s")
 
 

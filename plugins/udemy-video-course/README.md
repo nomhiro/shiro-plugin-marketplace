@@ -184,6 +184,8 @@ AI-200 の L2-1 の制作（2026-12-04）で手間がかかった3点を、道�
   `unit_build.py` は slides.py が失敗したときにこれを呼ぶ
 - `templates/quiz-review_prompt.md` 見る点8：レビュー役の直し案を表に通すときに確かめる3つ（形の多数派・問いの写し・正解だけ最長）を書いた。
   前の回の案をそのまま採った問いが、確認の回で高になった
+- `slide_kit.py` の `text()`：行頭の空白を改行しない空白に置き換える。SVG が行頭の空白を詰めるので、コードの字下げ（with の中の行など）が消えていた（AI-200 の L2-1・L2-4・L3-1・L6-4 で、毎回手で改行しない空白を書いていた）
+- `slide_kit.sync_voiceover(unit)`（新規）と `make_bridge.py` の slides.py の雛形：区切りの札を組むたびに、STORYBOARD.md の voiceover を SCRIPT.md の読み上げの行に合わせる。台本を直しても、STORYBOARD に make_bridge の雛形の文が残っていた（AI-200 の L6-1・L6-4）。既にある区切りの札の slides.py には入らない（作り直すか、`sync_voiceover(UNIT)` の1行を足す）
 
 ### 0.7.5
 
