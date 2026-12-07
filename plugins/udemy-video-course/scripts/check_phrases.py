@@ -14,8 +14,8 @@ STT の綴りが変わることがある（バウン→マウン、1つ目→一
 0.7.7: 録り直した行で消した言い方が slides.py に残っていないかを見る関数 `reworded_warnings()` も置く（tts.py が呼ぶ）。
 なぜ要るか（2026-12-07 AI-200 の末尾のユニット）: 台本の「届けられなかったもの」を「失敗したもの」に直して
 `tts.py <unit> --only N` で録り直したが、slides.py の画面には前の言い方が残っていた。
-前の台詞は audio_meta.json の voices[].text（0.7.7 から tts.py が書く）、無ければ STORYBOARD.md の voiceover
-（slides.py を組むたびに SCRIPT.md に合わせるので、台本を直して録り直す時点では前の台詞が残っている）から取る。
+前の台詞は audio_meta.json の voices[].text（0.7.7 から tts.py が書く）と STORYBOARD.md の voiceover
+（slides.py を組むたびに SCRIPT.md に合わせるので、台本を直して録り直す時点では前の台詞が残っている）の両方から取る。
 """
 import difflib
 import json
@@ -102,21 +102,46 @@ def removed_fragments(old: str, new: str, min_len: int = 3, bridge: int = 2) -> 
     return out
 
 
-def previous_texts(unit: Path) -> dict[int, str]:
-    """フレーム番号 → 前に音声を作ったときの台詞。audio_meta.json の voices[].text、無ければ STORYBOARD.md の voiceover。"""
-    out: dict[int, str] = {}
-    sb = unit / "STORYBOARD.md"
-    if sb.is_file():
-        for m in re.finditer(r"^## Frame (\d+)\b.*?\n(.*?)(?=^## Frame |\Z)", sb.read_text(encoding="utf-8"), re.S | re.M):
-            vo = re.search(r'^- voiceover: "?(.*?)"?\s*$', m.group(2), re.M)
-            if vo and vo.group(1).strip():
-                out[int(m.group(1))] = vo.group(1).strip()
+def previous_texts(unit: Path) -> dict[int, list[str]]:
+    """フレーム番号 → 前の台詞（重ならないものを全部）。audio_meta.json の voices[].text と STORYBOARD.md の voiceover。
+
+    両方を見るのは、同じ行を2回録り直すときのため。1回目で voices[].text は新しい台詞になるが、
+    slides.py を組み直すまでは STORYBOARD.md に前の台詞が残っている（2回目の --only でも知らせる）。
+    """
+    out: dict[int, list[str]] = {}
+
+    def add(frame: int, text: str) -> None:
+        text = text.strip()
+        if text and text not in out.setdefault(frame, []):
+            out[frame].append(text)
+
     meta = unit / "audio_meta.json"
     if meta.is_file():
         for v in json.loads(meta.read_text(encoding="utf-8")).get("voices", []):
             if v.get("frame") is not None and v.get("text"):
-                out[int(v["frame"])] = v["text"]
+                add(int(v["frame"]), v["text"])
+    sb = unit / "STORYBOARD.md"
+    if sb.is_file():
+        for m in re.finditer(r"^## Frame (\d+)\b.*?\n(.*?)(?=^## Frame |\Z)", sb.read_text(encoding="utf-8"), re.S | re.M):
+            vo = re.search(r'^- voiceover: "?(.*?)"?\s*$', m.group(2), re.M)
+            if vo:
+                add(int(m.group(1)), vo.group(1))
     return out
+
+
+def _hit(frag: str, line: str, new: str, min_part: int = 4) -> str | None:
+    """slides.py の1行に、消えた言い方 frag が残っていれば、残っている部分を返す。
+
+    そのまま含むか、frag の一部（min_part 字以上・新しい台詞に無い・ひらがなだけでない）を含むとき。
+    画面には短く書くことが多い（台詞「配信不能の置き場所に残っている」→ 画面「配信不能の置き場所」）。
+    """
+    if frag in line:
+        return frag
+    m = difflib.SequenceMatcher(None, frag, line, autojunk=False).find_longest_match(0, len(frag), 0, len(line))
+    part = frag[m.a:m.a + m.size]
+    if len(part) >= min_part and part not in new and not re.fullmatch(r"[ぁ-ん]+", part):
+        return part
+    return None
 
 
 def reworded_warnings(unit: Path, new_by_frame: dict[int, str]) -> list[str]:
@@ -131,13 +156,20 @@ def reworded_warnings(unit: Path, new_by_frame: dict[int, str]) -> list[str]:
     prev = previous_texts(unit)
     out: list[str] = []
     for frame in sorted(new_by_frame):
-        old, new = prev.get(frame), new_by_frame[frame]
-        if not old or old == new:
-            continue
-        for f in removed_fragments(old, new):
-            where = [str(i) for i, l in enumerate(lines, 1) if f in l]
+        new = new_by_frame[frame]
+        frags: list[str] = []
+        for old in prev.get(frame, []):
+            if old != new:
+                frags += [f for f in removed_fragments(old, new) if f not in frags]
+        found: dict[str, list[int]] = {}
+        for f in frags:
+            for i, line in enumerate(lines, 1):
+                part = _hit(f, line, new)
+                if part and i not in found.setdefault(part, []):
+                    found[part].append(i)
+        for part, where in found.items():
             if where:
-                out.append(f"WARN frame {frame}: 台本から消した「{f}」が slides.py の {','.join('L' + w for w in where)} に残っている"
+                out.append(f"WARN frame {frame}: 台本から消した「{part}」が slides.py の {','.join(f'L{w}' for w in where)} に残っている"
                            "（画面の語を新しい言い方に合わせる。わざと残すなら無視してよい）")
     return out
 

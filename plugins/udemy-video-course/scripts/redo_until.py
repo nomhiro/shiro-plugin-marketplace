@@ -51,8 +51,12 @@ def main(argv):
         print("--need・--ban・--hira のどれかを指定する", file=sys.stderr)
         return 2
     for i in range(1, a.max + 1):
-        subprocess.run([sys.executable, str(HERE / "tts.py"), proj, "--only", str(a.frame)],
-                       capture_output=True, env=env)
+        r = subprocess.run([sys.executable, str(HERE / "tts.py"), proj, "--only", str(a.frame)],
+                           capture_output=True, env=env)
+        if i == 1:   # tts.py の WARN（読みの辞書に当たらない az・slides.py に残る消した言い方。0.7.7）は出力を捨てずに見せる
+            for l in r.stdout.decode("utf-8", "replace").splitlines():
+                if l.startswith("WARN"):
+                    print(l)
         out = subprocess.run([sys.executable, str(HERE / "check_reading.py"), proj, "--frame", str(a.frame)],
                              capture_output=True, text=True, encoding="utf-8", env=env).stdout
         line = next((l for l in out.splitlines() if re.match(rf"\s*{a.frame}\s", l)), "")
