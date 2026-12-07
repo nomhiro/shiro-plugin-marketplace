@@ -69,9 +69,9 @@
   - `unit_build.py <unit>`（**Chrome を起動する**。lint・check・継ぎ目・snapshot）
   - `check_idle.py`・`check_late_reveals.py`・`check_nth.py`・`check_spacing.py`（候補を1件ずつ判断。直すか、意図した詰めと決める）
   - `check_coverage.py videos/<unit>`（`fill` が100%超なら尺の外を撮っている）
-  - `check_quiz_words.py videos/<unit>`（★が正解の選択肢なら作り直す）
+  - `check_quiz_words.py videos/<unit>`（★が正解の選択肢なら作り直す。4択も切る。小テストは `<L>_quiz.md` を渡す＝0.7.7）
   - `sheet.py <unit> <フレーム…>` → `.hyperframes/sheet.jpg` を**画像として読む**（開始直後・途中・着地。抜き取りにしない）
-  - `slide_table.py videos/<unit> --write <doc>`
+  - `slide_table.py videos/<unit> --write <doc>`（doc の無い区切りの札では --write を外す）
 
 ## 4. 止まる所と報告の形
 
