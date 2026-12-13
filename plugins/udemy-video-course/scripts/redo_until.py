@@ -53,7 +53,7 @@ def main(argv):
     for i in range(1, a.max + 1):
         r = subprocess.run([sys.executable, str(HERE / "tts.py"), proj, "--only", str(a.frame)],
                            capture_output=True, env=env)
-        if i == 1:   # tts.py の WARN（読みの辞書に当たらない az・slides.py に残る消した言い方。0.7.7）は出力を捨てずに見せる
+        if i == 1:   # tts.py の WARN（読みの辞書に当たらない az・slides.py に残る消した言い方。0.7.8）は出力を捨てずに見せる
             for l in r.stdout.decode("utf-8", "replace").splitlines():
                 if l.startswith("WARN"):
                     print(l)
