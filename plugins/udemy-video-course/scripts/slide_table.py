@@ -3,7 +3,7 @@
     python slide_table.py videos/<unit>                 # 表を標準出力へ
     python slide_table.py videos/<unit> --write <doc>   # doc の「## 5.」節を置き換える
 
-終了コード: 0＝出した・書いた／1＝doc に「## 5.」節が無い／2＝ユニットか doc が無い（--write の先がフォルダ・空も 2。0.7.7）
+終了コード: 0＝出した・書いた／1＝doc に「## 5.」節が無い／2＝ユニットか doc が無い（--write の先がフォルダ・空も 2。0.7.8）
 
 §5 を手で書くと、slides.py を直すたびに食い違う（2026-10-08 に 3-1-1〜3-1-3 で全部陳腐化した）。
 **正本は slides.py**。この表は「語りのどの語で何が現れるか」を人が確かめるための写し。
@@ -82,7 +82,7 @@ def main(argv):
     if a.write is None:
         print(t)
         return 0
-    # 0.7.7（2026-12-07 AI-200 lecture-7-1-bridge-2）: doc の無いユニットで --write の先がフォルダになり、
+    # 0.7.8（2026-12-07 AI-200 lecture-7-1-bridge-2）: doc の無いユニットで --write の先がフォルダになり、
     # Windows で PermissionError の Traceback になった。書く先が無いと言って 2 で止める（綴りの誤りを成功に見せない）
     doc = Path(a.write)
     if not a.write.strip() or not doc.is_file():

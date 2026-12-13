@@ -55,7 +55,7 @@ S=<course.yaml の faceless_scripts>          # 既定 ~/.claude/skills/faceless
 U=<slug>
 
 python "$P/make_unit.py" $U "<タイトル>" <doc-id>     # 新規ユニットのみ。既存は上書きしない
-python "$P/tts.py" videos/$U                         # 音声。--only N で1行だけ作り直す。作った直後に <audio_backup_dir>/<日付>/$U/after-tts/ へ自動で退避（--no-backup で止める）。台本の言い方を直した行は、消えた言い方が slides.py に残っていれば WARN（0.7.7）
+python "$P/tts.py" videos/$U                         # 音声。--only N で1行だけ作り直す。作った直後に <audio_backup_dir>/<日付>/$U/after-tts/ へ自動で退避（--no-backup で止める）。台本の言い方を直した行は、消えた言い方が slides.py に残っていれば WARN（0.7.8）
 python "$P/check_reading.py" videos/$U [--frame N]   # STT で書き起こして台本と突き合わせる。一致率・付加脱落の兆候（漢字・かなだけを比べる）
 python "$P/hira_check.py" videos/$U/assets/voice/*.wav   # 音をひらがなで書き起こす。英字・同音異読の語を含む行は必ず
 python "$P/pad_audio.py" videos/$U                   # 行頭0.6秒・行末1.2秒の無音（冪等。元の wav を pad-before/ へ自分で退避）

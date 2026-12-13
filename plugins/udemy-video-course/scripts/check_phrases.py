@@ -11,10 +11,10 @@ STT の綴りが変わることがある（バウン→マウン、1つ目→一
 変数やループで組み立てた語は拾えない（そこは unit_build の KeyError で気づく）。
 終了コード: 0＝全部ある／1＝見つからない語がある／2＝引数・ファイルの不足。
 
-0.7.7: 録り直した行で消した言い方が slides.py に残っていないかを見る関数 `reworded_warnings()` も置く（tts.py が呼ぶ）。
+0.7.8: 録り直した行で消した言い方が slides.py に残っていないかを見る関数 `reworded_warnings()` も置く（tts.py が呼ぶ）。
 なぜ要るか（2026-12-07 AI-200 の末尾のユニット）: 台本の「届けられなかったもの」を「失敗したもの」に直して
 `tts.py <unit> --only N` で録り直したが、slides.py の画面には前の言い方が残っていた。
-前の台詞は audio_meta.json の voices[].text（0.7.7 から tts.py が書く）と STORYBOARD.md の voiceover
+前の台詞は audio_meta.json の voices[].text（0.7.8 から tts.py が書く）と STORYBOARD.md の voiceover
 （slides.py を組むたびに SCRIPT.md に合わせるので、台本を直して録り直す時点では前の台詞が残っている）の両方から取る。
 """
 import difflib
