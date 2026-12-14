@@ -492,12 +492,21 @@ type(解答N) → click(応答に追加します) → type(解答N+1) → click(
 読み取りは GET `/api-2.0/courses/<id>/course-messages/` でできる。
 
 1. メッセージ画面の2つの編集欄（`[contenteditable="true"]`）を、今の本文と突き合わせてどちらが歓迎・お祝いかを決める
-2. 欄に focus し、**`document.execCommand('selectAll')` で欄の中身を全部選んでから**、`text/html` を入れた `DataTransfer` で `paste` イベントを送る。
-   全部選ばずに送ると、前の本文の後ろに追加される（実績: 字数が倍になった。保存前に気づいて選び直した）
+2. 欄に focus し、**Selection API で欄の中身を全部選んでから**、`text/html` を入れた `DataTransfer` で `paste` イベントを送る。
+   `document.execCommand('selectAll')` は使わない。全部選べていないと、前の本文の後ろや途中に差し込まれる
+   ```javascript
+   ed.focus();
+   const rg = document.createRange(); rg.selectNodeContents(ed);
+   const sel = getSelection(); sel.removeAllRanges(); sel.addRange(rg);
+   await new Promise(r => setTimeout(r, 200));
+   const dt = new DataTransfer(); dt.setData('text/html', html); dt.setData('text/plain', 本文のテキスト);
+   ed.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+   ```
+   > 実績: `execCommand('selectAll')` のあとに paste を送ったら、本文が置き換わらず、前の本文の後ろに足されたり（字数が倍）途中に差し込まれたりした。どちらも保存前の照合で気づいた。`Range.selectNodeContents(欄)` で選び直すと、2欄とも置き換わった（2026-12 の CCAR-P）
 3. 欄の innerText が原稿と一致するのを確かめてから、右上の「保存」を実マウスで押す
 4. GET で、件数が2件のままで、本文（HTML）が原稿と一致するのを確かめる
 
-> 実績: 4講座のメッセージ7件をこの手順で書き換えた。7件とも HTML まで原稿と一致し、件数も2件のままだった。
+> 実績: 5講座のメッセージ9件をこの手順で書き換えた。7件とも HTML まで原稿と一致し、件数も2件のままだった。
 
 ### 歓迎のメッセージ（構成）
 
