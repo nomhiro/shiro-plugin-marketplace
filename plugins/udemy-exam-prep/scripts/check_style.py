@@ -27,6 +27,12 @@ front matter に `style` が無い（または空）ときも、**1. の正誤�
 既定の検査では印が1件も無いファイルは WARN にとどめ、一部にだけ印がある
 ファイルは欠落を FAIL にする。明示的に止めるには `explanation_markers: false`。
 
+提供段階（プレビュー・ベータ・GA・一般提供）の語は WARN にする（`style` の有無と独立。
+終了コードは変えない）。提供段階は時間とともに変わる（プレビュー → GA）ので、それで答えが
+決まる問題は、変わった時点で正解が変わるか解説が誤りになる。問題文の条件に「GA だけを使う」
+「ベータの利用は認められている」を置く形や、解説の「〜はベータ版での提供です」も同じ扱い
+（実績: 公開中の2講座で6問がこの形だった）。商品の「プレビュー表示」のような誤検出は目で見て流す。
+
 加えて front matter の `glossary`（原語で書く用語と禁止訳語）があれば、
 `Domain` 列を除く全カラムで禁止訳語を FAIL にする（`style` の有無と独立）。
 散文の「原語のまま書く」は守られない（実績: ある講座の300問で約400件の
@@ -76,6 +82,13 @@ DEFAULT_MARKERS = (("正解", "不正解"), ("Correct", "Incorrect"))
 GLOSSARY_SKIP_COLS = (16,)
 # 集計用: check_glossary のエラー文から禁止訳語を取り出す
 GLOSSARY_HIT_RE = re.compile(r'禁止訳語 "([^"]+)"')
+
+# 機能の提供段階を表す語。時間で変わるので、答えの決め手や解説の記述に使わない。
+# 出典 URL（/beta/ などのパス）は走査前に外す。
+RELEASE_STATUS_RE = re.compile(
+    r"プレビュー|ベータ|β版|一般提供|早期アクセス"
+    r"|(?<![A-Za-z])GA(?![A-Za-z])|(?<![A-Za-z])(?:[Bb]eta|[Pp]review)(?![A-Za-z])"
+)
 
 
 def load_style(sections_md) -> dict:
@@ -240,7 +253,7 @@ def check_rows_with_warnings(
     style = style or {}
     errors, warnings = check_markers(rows, style)
     errors = errors + _check_style_rows(rows, style) + check_glossary(rows, gloss or [])
-    return errors, warnings
+    return errors, warnings + check_release_status(rows)
 
 
 def _check_style_rows(rows: list[list[str]], style: dict) -> list[str]:
@@ -308,6 +321,26 @@ def _check_style_rows(rows: list[list[str]], style: dict) -> list[str]:
                         f'ありません（"{m.group(0)[-24:]}{after}"）'
                     )
     return errors
+
+
+def check_release_status(rows: list[list[str]]) -> list[str]:
+    """提供段階の語を含むセルを警告として返す（`Domain` 列と出典 URL は見ない）。"""
+    warnings: list[str] = []
+    for i, row in enumerate(rows[1:], 2):
+        for c, cell in enumerate(row):
+            if c in GLOSSARY_SKIP_COLS or not cell:
+                continue
+            text = URL_RE.sub(" ", cell)
+            hits = sorted({m.group(0) for m in RELEASE_STATUS_RE.finditer(text)})
+            if not hits:
+                continue
+            label = HEADER[c] if c < len(HEADER) else f"列{c + 1}"
+            warnings.append(
+                f"Row {i} {label}: 提供段階の語 {' / '.join(hits)}。"
+                "提供段階で答えが決まる・条件や解説で提供段階に触れる形になっていないか確かめる"
+                "（時間で変わる）"
+            )
+    return warnings
 
 
 def contract_text(style: dict, gloss: list[dict] | None = None) -> str:
@@ -398,6 +431,12 @@ def contract_text(style: dict, gloss: list[dict] | None = None) -> str:
               "| 原語で書く | 使ってはいけない表記 |", "|---|---|"]
         for e in gloss:
             L.append(f"| `{e['term']}` | " + " / ".join(e["forbid"]) + " |")
+
+    L += ["", "**提供段階で答えを決めない:** 機能がプレビュー・ベータ・GA かで正解が決まる問題を作らない。"
+          "問題文の条件に「GA だけを使う」「ベータの利用は認められている」を置く形も、解説の"
+          "「〜はベータ版での提供です」も書かない（提供段階は時間で変わる）。選択肢を分ける決め手は、"
+          "どこで動くか・誰が運用するか・データをどこに保存するか・何ができるかにする"
+          "（提供段階の語は WARN で検出します）。"]
 
     L += ["", "自己チェック:", "", "```bash",
           'python "$P/check_style.py" <セクション>/_parts/<ドメイン>.csv --sections sections.md',
