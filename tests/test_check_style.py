@@ -416,3 +416,41 @@ def test_cli_fails_on_forbidden_glossary_terms(tmp_path, capsys):
     assert main(["x", str(q), "--sections", str(p)]) == 1
     out = capsys.readouterr().out
     assert "禁止訳語" in out and "Widget" in out and "内訳" in out
+
+
+# --- 提供段階（プレビュー・ベータ・GA）は WARN -------------------------------
+#
+# 実績: 公開中の2講座で6問が、提供段階で答えが決まる形や、条件・解説で
+# 提供段階に触れる形だった。提供段階は時間で変わる。
+
+def _warns(*body):
+    from scripts.check_style import check_rows_with_warnings
+    return check_rows_with_warnings(rows(*body), STYLE)
+
+def test_release_status_in_the_question_is_a_warning_not_an_error():
+    r = row()
+    r[0] = "本番ではGAのサービスだけを使います。どれを選びますか。"
+    errors, warnings = _warns(r)
+    assert errors == []
+    assert any("Row 2 Question" in w and "GA" in w for w in warnings)
+
+def test_release_status_in_an_explanation_is_flagged():
+    r = row()
+    r[3] = "正解です。この機能はベータ版での提供です。【訳】これは訳である。"
+    _, warnings = _warns(r)
+    assert any("Explanation 1" in w and "ベータ" in w for w in warnings)
+
+def test_release_status_ignores_source_urls_and_the_domain_column():
+    r = row(overall="【要約】これは要約です。出典: https://example.com/beta/preview-page 【設問の訳】これは設問の訳である。")
+    r[16] = "Preview Domain"
+    _, warnings = _warns(r)
+    assert warnings == []
+
+def test_release_status_does_not_match_inside_words():
+    r = row()
+    r[0] = "GAPやalphabetaやpreviewsの話です。"
+    _, warnings = _warns(r)
+    assert warnings == []
+
+def test_contract_states_the_release_status_rule():
+    assert "提供段階で答えを決めない" in contract_text(STYLE)
