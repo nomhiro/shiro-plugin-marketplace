@@ -18,7 +18,7 @@
 ```
 Phase 0    /udemy-exam-prep:init-exam-course <CERT>
              → CLAUDE.md / sections.md / question-bank.md / removed-questions.md
-               / .gitignore / Udemy CSV 参考ファイル を展開（既存ファイルは上書きしない）
+               / .gitignore / .gitattributes / Udemy CSV 参考ファイル を展開し、git を始める（既存ファイルは上書きしない）
              ↓
 Phase 0.5  /udemy-exam-prep:create-sections <CERT>
              → 学習ガイドからブループリントを起草し front matter の domains を確定

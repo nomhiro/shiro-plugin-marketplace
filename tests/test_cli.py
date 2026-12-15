@@ -116,9 +116,10 @@ def test_init_course_cli_creates_a_project(tmp_path):
         "--mock-exams", "2", "--questions-per-exam", "10",
     )
     assert proc.returncode == 0, proc.stdout + proc.stderr
-    assert "8 created" in proc.stdout
+    assert "9 created" in proc.stdout
     assert (tmp_path / "CLAUDE.md").is_file()
     assert (tmp_path / ".gitignore").is_file()
+    assert (tmp_path / ".gitattributes").is_file()
 
 
 def test_validate_quiz_csv_cli(project):

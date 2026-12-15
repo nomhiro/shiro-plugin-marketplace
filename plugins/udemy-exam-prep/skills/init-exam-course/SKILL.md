@@ -1,6 +1,6 @@
 ---
 name: init-exam-course
-description: 試験番号を引数に、新しい試験対策問題集プロジェクトをテンプレートから初期化する。CLAUDE.md / sections.md / question-bank.md / removed-questions.md / AUTHOR-BRIEF.md / research/AUTHORING-GUARDRAILS.md / .gitignore / Udemy CSV 参考ファイルを展開し、試験仕様をプレースホルダ置換で埋める。既存ファイルは上書きしない。スラッシュコマンド `/udemy-exam-prep:init-exam-course CCA-F` または「CCA-F の講座プロジェクトを作って」で起動。
+description: 試験番号を引数に、新しい試験対策問題集プロジェクトをテンプレートから初期化する。CLAUDE.md / sections.md / question-bank.md / removed-questions.md / AUTHOR-BRIEF.md / research/AUTHORING-GUARDRAILS.md / .gitignore / .gitattributes / Udemy CSV 参考ファイルを展開し、試験仕様をプレースホルダ置換で埋め、git を始める。既存ファイルは上書きしない。スラッシュコマンド `/udemy-exam-prep:init-exam-course CCA-F` または「CCA-F の講座プロジェクトを作って」で起動。
 ---
 
 # init-exam-course
@@ -26,7 +26,8 @@ CCA-F の講座プロジェクトを作って
 | `sections.md` | 試験プロファイル（front matter）＋ブループリントの TODO マーカー |
 | `question-bank.md` | 本横断の出題済みインデックス（空テーブル） |
 | `removed-questions.md` | 退避問題の保管場所（空テーブル） |
-| `.gitignore` | ローカル設定・中間ファイルの除外 |
+| `.gitignore` | ローカル設定・中間ファイル・手作業の退避（`*.bak-before-*`）の除外 |
+| `.gitattributes` | 改行の扱い。`quiz.csv` は投入したバイト列のまま残す（`*.csv -text`） |
 | `AUTHOR-BRIEF.md` | 作問エージェント共通ブリーフの雛形。**資格固有の方針を書き足して使う**（並列作問で全エージェントに読ませる1枚） |
 | `research/AUTHORING-GUARDRAILS.md` | 作問ガードレールの雛形。digest の「未解決の論点」を畳み込む先 |
 | `PracticeTestBulkQuestionUploadTemplate_V2.2.csv` | Udemy 17カラム形式の参考ファイル |
@@ -78,12 +79,13 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/init_course.py" \
   created: AUTHOR-BRIEF.md
   created: CLAUDE.md
   created: .gitignore
+  created: .gitattributes
   created: PracticeTestBulkQuestionUploadTemplate_V2.2.csv
   created: question-bank.md
   created: removed-questions.md
   created: research/AUTHORING-GUARDRAILS.md
   created: sections.md
-OK: 8 created, 0 skipped
+OK: 9 created, 0 skipped
 ```
 
 テンプレートはサブディレクトリを保ったまま展開されます（`research/` 配下など）。
@@ -120,6 +122,20 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/profile.py" sections.md
 ```
 
 **この時点では `domains` が未確定なので FAIL（exit 1）が正常です。** 「必須キー 'domains' がない」等のエラーだけが出ていることを確認してください。他のエラー（`vendor` が未対応、`mock_exams` が0 など）が出ていたら、ヒアリングした値が間違っているので `sections.md` を直します。
+
+## ステップ3.5: git を始める
+
+展開したらすぐ git で管理する。修正前の版は `.bak-before-*` の退避ファイルではなく、コミットで残す。
+
+1. `git rev-parse --show-toplevel` で、すでに別の git リポジトリの中にいないか確かめる。中にいたら入れ子にせず、ユーザーに聞く
+2. `git init -b main` → `git add -A` → 最初のコミット（「初回登録」）
+3. **リモートは、プロジェクトかワークスペースの `CLAUDE.md` に置き場所の規則があれば、それに従って非公開で作る**（例: `gh repo create <owner>/<名前> --private --source . --remote origin --push`）。規則がなければユーザーに聞く。push は外に送る操作なので、作る前にリポジトリ名と公開範囲を見せる
+
+> 実績: 4講座のうち3講座が、`.gitignore` だけ置かれて git を始めないまま数か月運用され、修正前の quiz.csv を `.bak-before-*` のファイルで残していた。後から git に入れたときは、退避ファイルを最初のコミットに、今の版を次のコミットにして履歴を作った。
+
+**すでにある講座を後から git に入れるとき:** `.gitignore` に `**/*.bak-before-*`・`.upload/`・`**/__pycache__/` があるか、`.gitattributes` があるかを先に見る（雛形から足す）。退避ファイルの中身を `git hash-object -w` で履歴に入れるときは **`--no-filters` を付ける。** 付けないと、退避ファイルの名前（`.csv` で終わらない）に `text=auto` が効き、CRLF が LF に変わって保存される。入れたあとで、履歴の版と退避ファイルの SHA256 が一致するのを確かめてから退避ファイルを消す。
+
+> 実績: `--no-filters` を付けずに入れたら、修正前の quiz.csv が改行を変えて保存され、修正のコミットが全行の差分になった。push する前に SHA256 の不一致で気づき、作り直した。
 
 ## ステップ4: 次ステップの提示
 
@@ -179,6 +195,7 @@ PDF の直 URL が分からない場合は、認定ページを WebFetch して�
 2. **ドメイン配分はここで決めない** — `create-sections` が学習ガイドから確定させる
 3. **`MOCK_EXAMS` は6以下** — Udemy の制約
 4. **展開後に `profile.py` を通す** — 目視確認で済ませない
+5. **展開したら git を始める** — 退避ファイルで版を残さない。リモートの作成と push は、置き場所の規則に従うか、ユーザーの了解を得てから
 
 ## 関連スキル
 

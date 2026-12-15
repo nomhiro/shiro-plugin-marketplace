@@ -23,6 +23,7 @@ EXPECTED_FILES = {
     "question-bank.md",
     "removed-questions.md",
     ".gitignore",
+    ".gitattributes",
     "PracticeTestBulkQuestionUploadTemplate_V2.2.csv",
     "AUTHOR-BRIEF.md",
     "research/AUTHORING-GUARDRAILS.md",
@@ -204,3 +205,17 @@ def test_brief_tells_authors_to_obey_the_glossary(tmp_path):
     text = (tmp_path / "AUTHOR-BRIEF.md").read_text(encoding="utf-8")
     assert "glossary" in text and "forbid" in text
     assert "SKIP でも可" not in text
+
+
+def test_gitattributes_keeps_quiz_csv_bytes(tmp_path):
+    """quiz.csv は投入したバイト列のまま git に残す（改行を変換しない）。"""
+    init_course(tmp_path, VALUES)
+    attrs = (tmp_path / ".gitattributes").read_text(encoding="utf-8")
+    assert "*.csv -text" in attrs
+
+
+def test_gitignore_excludes_manual_backups(tmp_path):
+    init_course(tmp_path, VALUES)
+    ignore = (tmp_path / ".gitignore").read_text(encoding="utf-8")
+    assert "**/*.bak-before-*" in ignore
+    assert "**/__pycache__/" in ignore
