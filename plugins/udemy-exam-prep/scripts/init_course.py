@@ -53,8 +53,8 @@ def _output_name(src: Path) -> str:
     name = src.name
     if name.endswith(".tmpl"):
         name = name[: -len(".tmpl")]
-    if name == "gitignore":
-        name = ".gitignore"
+    if name in ("gitignore", "gitattributes"):
+        name = "." + name
     return name
 
 
