@@ -255,3 +255,23 @@ def test_author_brief_template_no_longer_prefers_unused_concepts():
     assert "まだ一度も使われていない概念**を優先する" not in tmpl
     assert "## 12. 出題の型と粒度" in tmpl
     assert "--dry-run" in tmpl
+
+
+def test_first_publish_and_upload_fingerprint_are_documented():
+    """CCDV-P の新規作成から公開までで見つかった不足（0.8.9）。
+
+    初回公開の手順（slug は変えられない）、空のカリキュラムでの追加ボタン、
+    未公開コースでは投入直後に API で照合できること、AI 開示は新規でも確かめること。
+    """
+    bulk = _skill("udemy-bulk-upload")
+    assert "コースを初めて公開する（未公開のコース）" in bulk
+    assert "slug は一度決めると変えられない" in bulk
+    assert "getAttribute('aria-label')" in bulk
+    upload = _skill("upload-practice-tests")
+    assert "upload_fingerprint.py" in upload
+    assert "一度も公開していない | 投入した内容そのもの" in upload
+    assert "  2. 審査提出\n" not in upload                 # 実態と違った旧ひな形
+    course = _skill("create-udemy-course")
+    assert "新しい講座でも、入れるかどうかはユーザーに確かめる" in course
+    assert "可能性が高いので、最初から入れておく" not in course      # 旧記述
+    assert "#### 画像が無いときに生成する" in course

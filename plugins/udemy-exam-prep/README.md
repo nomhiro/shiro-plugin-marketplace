@@ -301,6 +301,9 @@ python scripts/find_in_books.py Actor-Critic --answers-only
 
 # ユーザー指定の必須収録が実際に入っているか（screening）
 python scripts/check_must_include.py research/must-include.md
+
+# Udemy に投入した演習テストを quiz.csv と全問照合する（出す JS をログイン済みのページで実行）
+python scripts/upload_fingerprint.py section0*/quiz.csv --print-js --quiz-ids 111,222,333
 ```
 
 CSV の読み書きは `scripts/validate_quiz_csv.py` の `read_rows` / `write_rows` を使います（`utf-8` / BOM 無し / `newline=''` / `QUOTE_MINIMAL` が保証されます）。
