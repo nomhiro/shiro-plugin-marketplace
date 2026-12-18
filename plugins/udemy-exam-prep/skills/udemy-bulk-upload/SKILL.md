@@ -127,23 +127,46 @@ Playwright（別プロファイルなので毎回ログインが要る）:
 
 ```javascript
 window.__addTest = async (title) => {
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const named = (b, t) => b.innerText.trim() === t || (b.getAttribute('aria-label') || '').includes(t);
   let inp = document.querySelector('input[placeholder="タイトルを入力してください"]');
   if (!inp) {
-    const adds = [...document.querySelectorAll('button')]
-      .filter(b => b.innerText.trim() === 'カリキュラム項目を追加');
-    adds[adds.length - 1].click();
-    await new Promise(r => setTimeout(r, 800));
-    const opt = [...document.querySelectorAll('button')]
+    let opt = [...document.querySelectorAll('button')]
       .filter(b => b.innerText.includes('認定資格準備の時間制限付き試験'));
+    if (!opt.length) {                       // メニューがまだ開いていなければ開く
+      const adds = [...document.querySelectorAll('button')]
+        .filter(b => named(b, 'カリキュラム項目を追加'));
+      if (!adds.length) return 'no add button';
+      adds[adds.length - 1].click();
+      await sleep(800);
+      opt = [...document.querySelectorAll('button')]
+        .filter(b => b.innerText.includes('認定資格準備の時間制限付き試験'));
+    }
+    if (!opt.length) return 'no option';
     opt[opt.length - 1].click();
-    await new Promise(r => setTimeout(r, 1000));
+    await sleep(1000);
     inp = document.querySelector('input[placeholder="タイトルを入力してください"]');
   }
+  if (!inp) return 'no input';
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(inp, title);
   inp.dispatchEvent(new Event('input', { bubbles: true }));
-  [...document.querySelectorAll('button')].find(b => b.innerText.trim() === '演習テストを追加').click();
+  await sleep(300);
+  const sub = [...document.querySelectorAll('button')].find(b => b.innerText.trim() === '演習テストを追加');
+  if (!sub) return 'no submit';
+  sub.click();
+  await sleep(3000);
+  return 'ok';
 };
 ```
+
+**戻り値が `'ok'` 以外なら、そこで止まって画面を見る。** 次の1本へ進まない。
+
+> **空のカリキュラムでは、追加ボタンに文字が無い。** 最初の1本を作る前の「＋」は innerText が空で、
+> 名前は aria-label（「カリキュラム項目を追加」）にしか無い。innerText だけで探すと見つからない。
+> 上のヘルパーは aria-label でも探す。
+>
+> 実績: CCDV-P の新規作成で、innerText だけで探す旧版が 'no add button' を返した。
+> aria-label でも探す形に直すと、6本とも意図した順に作れた。
 
 作ったら `/api-2.0/courses/<courseId>/instructor-curriculum-items/?fields[quiz]=title,id` で
 順序と quizId を読む（[[upload-practice-tests]]）。設定値（時間・合格点・ランダム化）も
@@ -424,7 +447,7 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/validate_quiz_csv.py" .upload/*/quiz.csv  
    - 入れたあとの欄の値が、送る文面と完全に一致するか
 3. 「変更を送信して公開」が押せる状態（disabled でない）なのを確かめてから、実マウスで押す。座標は最初の1本でスクリーンショットから取り、以後は同じ画面幅なら使い回せる
 4. 10秒ほど待ち、「演習テストが公開されました」の文言を確かめてから次の本へ進む
-5. 全本を公開したら、API（`/api-2.0/quizzes/<id>/assessments/`）で全本を quiz.csv と照合する。公開前の API は旧版を返すので、ドメイン内訳などの確認はここで行う。件数・タイプ内訳・ドメイン内訳に加え、全問の「問題文・正解・選択肢数・選択肢」から作った照合値（SHA256）を比べる。出典がリンクになった問題の数も、quiz.csv で出典行に URL がある行の数と比べる
+5. 全本を公開したら、API（`/api-2.0/quizzes/<id>/assessments/`）で全本を quiz.csv と照合する。公開中のテストでは、公開前の API は旧版を返すので、ドメイン内訳などの確認はここで行う。照合は `upload_fingerprint.py` で行う（[[upload-practice-tests]]「投入後は全問を quiz.csv と照合値で比べる」）
 
 > 実績: 4講座・24本をこの手順で公開した。1本あたり約20秒で、取り違えはなかった。公開後の照合は24本とも一致した。
 
@@ -487,6 +510,36 @@ await fetch(`/api-2.0/courses/${courseId}/quizzes/${quizId}/`, {
 });
 ```
 
+## コースを初めて公開する（未公開のコース）
+
+**公開してよいかは、プロジェクトの `CLAUDE.md` の公開方針に従う。** 記載がなければ押さず、ユーザーに押してもらう。
+
+一度も公開していないコースでは、テストごとの「変更内容を公開」を押さずに、コースの公開で受講者に見える状態になった（下の実績）。
+
+1. 押す前に、公開の要件がそろっているかを確かめる（[[upload-practice-tests]]「公開の一歩前まで整えて渡す」）。
+   演習テストは全本を API で quiz.csv と照合しておく（未公開のコースでは、API が投入した内容をそのまま返す）
+2. カリキュラムページ（`/instructor/course/<courseId>/manage/curriculum/`）の左の「**コースを公開する**」を実マウスで押す
+3. 確認ダイアログ「このコースを公開する」が開く。中身は**コースの URL（slug）**と、価格の確認（「受講生が現在の価格（￥N）でコースに登録できるようになります」）
+   - **slug は一度決めると変えられない**（「一度コースURLを設定したら変更することはできません」）。押す前に、入力欄の値を読み、
+     同じシリーズの既存講座の URL とそろっているかを確かめる。既存講座の URL は
+     `/api-2.0/courses/<既存の courseId>/?fields[course]=url` で読める（例: `/course/ccdv-f-claude-certified-developer-foundations/`）
+   - 価格が想定どおりかも確かめる
+4. ダイアログの「このコースを公開する」を実マウスで押す
+5. API で結果を確かめる:
+   ```javascript
+   await (await fetch('/api-2.0/courses/<courseId>/?fields[course]=is_published,status_label,url,published_time,price',
+     { credentials: 'include' })).json();
+   await (await fetch('/api-2.0/courses/<courseId>/instructor-curriculum-items/?fields[quiz]=title,id,is_published,duration,pass_percent',
+     { credentials: 'include' })).json();
+   ```
+   `is_published: true`・`status_label`・テスト全本の `is_published` を見る。`審査中` と出たら審査待ちなので、結果を待つ
+6. 結果を `udemy-course-meta.md` に残す（公開日時・URL・誰の指示で押したか）
+
+> 実績: CCDV-P（演習テスト講座、出品実績のある講師アカウント）では、ダイアログで押した直後に「ライブ」になり、
+> 審査待ちは無かった。テストごとの「変更内容を公開」は押しておらず、公開後の API ではテスト6本とも `is_published: true` だった
+> （公開前のテストの値は読んでいない。公開前の編集画面には既に「非公開にする」が出ていた）。ほかのアカウントや講座の種類では審査に回る可能性がある。
+> 公開ページ（`/course/<slug>/`）は API より遅れて表示されることがある。
+
 ## エラーハンドリング
 
 | 症状 | 原因 | 対処 |
@@ -495,6 +548,7 @@ await fetch(`/api-2.0/courses/${courseId}/quizzes/${quizId}/`, {
 | アップロード後「行Nがフォーマット不正」 | 17カラム不一致 | `validate_quiz_csv.py` を再実行 |
 | multi-select 取り込み失敗 | 正解が1個しかない | `multiple-choice` に変更 |
 | 演習テストを追加できない | コースが無料設定 | 先に有料設定にする |
+| `__addTest` が `'no add button'` を返す | 空のカリキュラムでは追加ボタンの名前が aria-label にしか無い | 現行のヘルパー（aria-label でも探す版）を使う |
 | 7本目を追加できない | 演習テストは最大6本 | 仕様。本数を6以下にする |
 | ファイル選択ダイアログが開かない | Modal state が違う | `browser_snapshot` で状態確認、UI操作からやり直し |
 | クリックできない要素 | `ud-sr-only` の input がラベルに遮られている | input の `id` を読んで `label[for="<id>"]` を押す（親 generic は当たらないページがある） |
