@@ -332,7 +332,8 @@ Udemy 側と quiz.csv 側で比べる。文字列はタグを外して空白を�
 
 両側の計算は `upload_fingerprint.py` が同じ規則で行う。**quiz.csv を渡して JS を出し、ログイン済みのページで実行する。**
 JS はファイルの値を埋め込んでおり、ページ内で比べて `OK 6/6` か食い違いだけを返す
-（Claude in Chrome の `javascript_tool` は戻り値が1,000字で切れるので、値を全部返させない）。
+（Claude in Chrome の `javascript_tool` は戻り値が1,000字で切れ、照合値のような16進の並びを含む戻り値は
+「Cookie/クエリ文字列のデータ」として遮断されるので、値そのものは返させない）。
 
 ```bash
 python "${CLAUDE_PLUGIN_ROOT}/scripts/upload_fingerprint.py" section0*/quiz.csv            # ファイル側の値
@@ -354,6 +355,8 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/upload_fingerprint.py" section0*/quiz.csv 
 > 実績: ある講座の6本300問で、旧規則（選択肢の本文を除く5要素）の照合が6本とも一致した。
 > CCDV-P（未公開のコース）の6本360問では、投入の直後にこの規則で6本とも一致し、リンクの数（60/59/60/60/60/59）も
 > quiz.csv と一致した。そのうえでコースを公開した。件数とドメイン内訳だけでは、正解の取り違えや選択肢の欠落は見つからない。
+> スクリプトの JS も実ページで試し、一致は `OK 2/2`、quizId の順をわざと入れ替えると
+> `MISMATCH 8396667:linked 59/60; 8396667:fp; …` を返した。
 
 ### ★ 演習テストは「末尾」ではなく「現在位置の下」に追加される
 

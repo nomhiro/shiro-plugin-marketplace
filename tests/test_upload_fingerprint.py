@@ -84,4 +84,5 @@ def test_print_js_with_files_compares_in_the_page_and_stays_ascii():
     """javascript_tool の戻り値は 1,000 字で切れるので、比較はページ内で済ませる。"""
     js = print_js([1], [fingerprint_rows([_row()])])
     assert "const exp=" in js and "MISMATCH" in js and "JSON.stringify(out)" not in js
+    assert "api=" not in js                      # 照合値（16進）を戻り値に出さない（遮断される）
     assert js.isascii()

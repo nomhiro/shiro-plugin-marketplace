@@ -10,6 +10,10 @@ SHA256 の先頭16桁を「照合値」とする（問題の並びに依存し�
 （Udemy は `<p>` や `<br>` を足して保存するため）。`linkify_csv.py` でリンクにした
 CSV でも元の quiz.csv でも同じ照合値になる。
 
+Python 側は正規表現で、JS 側は DOM でタグを外す。選択肢に素の `<` `>`（`a < b` など）があると
+両側の結果がずれて MISMATCH になり得る（見逃す方向ではなく、誤って止まる方向）。そのときは
+該当の問題を編集画面で目で確かめる。
+
 あわせて「出典がリンクになるはずの問題の数」（全体解説の出典行に URL がある行）を数える。
 Udemy 側で `<a` を含む解説の数と比べれば、リンクにし忘れた投入が分かる。
 
@@ -24,7 +28,7 @@ Udemy 側の値は、ログイン済みのページで `--print-js` の出力を
 
 使い方:
     python "${CLAUDE_PLUGIN_ROOT}/scripts/upload_fingerprint.py" section0*/quiz.csv
-    python "${CLAUDE_PLUGIN_ROOT}/scripts/upload_fingerprint.py" section0*/quiz.csv --print-js --quiz-ids 8396649,8396655
+    python "${CLAUDE_PLUGIN_ROOT}/scripts/upload_fingerprint.py" section0*/quiz.csv --print-js --quiz-ids 111,222
     python "${CLAUDE_PLUGIN_ROOT}/scripts/upload_fingerprint.py" section0*/quiz.csv --api api.json
 """
 from __future__ import annotations
@@ -111,10 +115,17 @@ __RESULT__"""
 
 RESULT_RAW = "JSON.stringify(out)"
 # ファイルの値と比べて、食い違いだけを返す（戻り値を短く保つ）
+# 照合値（16進）は戻り値に出さない。Claude in Chrome は16進の並びを含む戻り値を
+# 「Cookie/クエリ文字列のデータ」として遮断した（実績）。食い違った項目名と件数だけを返す
 RESULT_COMPARE = r"""const exp=__EXPECTED__;
 const bad=[];
-if(exp.length!==out.length)bad.push('n:'+exp.length+'/'+out.length);
-out.forEach((o,i)=>{const e=exp[i]||{};['count','fp','linked','types','domains'].forEach(k=>{const a=JSON.stringify(o[k]),b=JSON.stringify(e[k]);if(k==='types'||k==='domains'){const s=x=>JSON.stringify(Object.keys(x||{}).sort().map(y=>[y,x[y]]));if(s(o[k])!==s(e[k]))bad.push(o.quizId+':'+k);}else if(a!==b)bad.push(o.quizId+':'+k+' api='+a+' file='+b);});});
+if(exp.length!==out.length)bad.push('n:'+out.length+'/'+exp.length);
+const norm=x=>JSON.stringify(Object.keys(x||{}).sort().map(y=>[y,x[y]]));
+out.forEach((o,i)=>{const e=exp[i]||{};
+ if(o.count!==e.count)bad.push(o.quizId+':count '+o.count+'/'+e.count);
+ if(o.linked!==e.linked)bad.push(o.quizId+':linked '+o.linked+'/'+e.linked);
+ if(o.fp!==e.fp)bad.push(o.quizId+':fp');
+ ['types','domains'].forEach(k=>{if(norm(o[k])!==norm(e[k]))bad.push(o.quizId+':'+k);});});
 bad.length?'MISMATCH '+bad.join('; '):'OK '+out.length+'/'+exp.length"""
 
 
