@@ -33,6 +33,10 @@ front matter に `style` が無い（または空）ときも、**1. の正誤�
 「ベータの利用は認められている」を置く形や、解説の「〜はベータ版での提供です」も同じ扱い
 （実績: 公開中の2講座で6問がこの形だった）。商品の「プレビュー表示」のような誤検出は目で見て流す。
 
+問いの文が無い問題も WARN にする（`style` の有無と独立）。要件の列挙のあとに「何を行いますか。」などの
+問いが無く、「2つ選択してください。」だけで終わる形は、製品に詳しい人なら解けるので解き直しでは
+見つからない（実績: ある講座の300問で10問。前提の点検をしたエージェントも5問しか拾えなかった）。
+
 加えて front matter の `glossary`（原語で書く用語と禁止訳語）があれば、
 `Domain` 列を除く全カラムで禁止訳語を FAIL にする（`style` の有無と独立）。
 散文の「原語のまま書く」は守られない（実績: ある講座の300問で約400件の
@@ -89,6 +93,18 @@ RELEASE_STATUS_RE = re.compile(
     r"プレビュー|ベータ|β版|一般提供|早期アクセス"
     r"|(?<![A-Za-z])GA(?![A-Za-z])|(?<![A-Za-z])(?:[Bb]eta|[Pp]review)(?![A-Za-z])"
 )
+
+
+# 「2つ選択してください」だけの文。「〜な方法を2つ選択してください」は何を選ぶかが書かれているので当てない。
+BARE_CHOOSE_RE = re.compile(
+    r"^[（(]?\s*(?:(?:最も)?(?:正しい|適切な|該当する)ものを)?\s*[0-9０-９一二三四五]\s*つ(?:を)?\s*"
+    r"(?:選択|選び|選ん|選べ)[^。]*[）)]?$"
+    r"|^[（(]?\s*(?:choose|select)\s+(?:any\s+)?(?:two|three|four|[2-5])\b[^.]{0,20}[）)]?$",
+    re.IGNORECASE,
+)
+# 問いと選択の指示の間に置く定型の説明
+CHOOSE_NOTE_RE = re.compile(r"^正解はそれぞれ|^each correct answer", re.IGNORECASE)
+ASK_RE = re.compile(r"(?:か|ください|なさい|選べ|答えよ|求めよ|[?？])[）)」』]*$")
 
 
 def load_style(sections_md) -> dict:
@@ -253,7 +269,7 @@ def check_rows_with_warnings(
     style = style or {}
     errors, warnings = check_markers(rows, style)
     errors = errors + _check_style_rows(rows, style) + check_glossary(rows, gloss or [])
-    return errors, warnings + check_release_status(rows)
+    return errors, warnings + check_release_status(rows) + check_question_ask(rows)
 
 
 def _check_style_rows(rows: list[list[str]], style: dict) -> list[str]:
@@ -341,6 +357,29 @@ def check_release_status(rows: list[list[str]]) -> list[str]:
                 "（時間で変わる）"
             )
     return warnings
+
+
+def lacks_ask(question: str) -> bool:
+    """「2つ選択してください。」だけで終わり、その前に問いの文が無いか。"""
+    # ? は文末の印として残す（問いの文かどうかの判定に使う）
+    parts = re.split(r"[。\n]|(?<=[?？])|(?<=[a-z)])\.(?=\s|$)", question)
+    sentences = [s.strip() for s in parts if s and s.strip()]
+    if not sentences or not BARE_CHOOSE_RE.match(sentences[-1]):
+        return False
+    sentences.pop()
+    while sentences and CHOOSE_NOTE_RE.match(sentences[-1]):
+        sentences.pop()
+    return not sentences or not ASK_RE.search(sentences[-1])
+
+
+def check_question_ask(rows: list[list[str]]) -> list[str]:
+    """問いの文が無い問題を警告として返す。"""
+    return [
+        f"Row {i} Question: 問いの文がありません（「N つ選択してください」だけで終わっている）。"
+        "その前に「何を行いますか。」「どれを使いますか。」などの問いを置く"
+        for i, row in enumerate(rows[1:], 2)
+        if row and lacks_ask(row[0])
+    ]
 
 
 def contract_text(style: dict, gloss: list[dict] | None = None) -> str:
@@ -437,6 +476,11 @@ def contract_text(style: dict, gloss: list[dict] | None = None) -> str:
           "「〜はベータ版での提供です」も書かない（提供段階は時間で変わる）。選択肢を分ける決め手は、"
           "どこで動くか・誰が運用するか・データをどこに保存するか・何ができるかにする"
           "（提供段階の語は WARN で検出します）。"]
+
+    L += ["", "**問いの文を必ず置く:** 要件を並べたあと「2つ選択してください。」だけで終えない。その前に"
+          "「何を行いますか。」「どの2つを使いますか。」など、何を選ぶのかを書く（WARN で検出します）。"
+          "正解を決めるのに要る前提（今の構成、設定済みのもの、実行する人、制約）も問題文に書く。"
+          "解説が、問題文に無い前提で選択肢を外さない。"]
 
     L += ["", "自己チェック:", "", "```bash",
           'python "$P/check_style.py" <セクション>/_parts/<ドメイン>.csv --sections sections.md',

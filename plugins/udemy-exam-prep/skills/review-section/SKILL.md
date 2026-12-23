@@ -323,6 +323,8 @@ section{N} の精読レビューが完了しました。
 
 ## 関連スキル・エージェント
 
+- [[blind-solver]] / [[premise-reviewer]] — 解き直しと前提の点検（[[create-section]] Step 8.5 で済んでいるはずの工程。
+  済んでいない講座では、精読のあとに自分で起動する。手順は [[handle-student-feedback]] 手順4.5〜4.7）
 - [[create-section]] — 前工程（R3 まで）
 - [[exam-validator]] — 検証5（出典の範囲と正答の食い違い）
 - [[research-cert-docs]] — 要確認の原語を英語版の出典で確かめるレシピ

@@ -38,6 +38,7 @@ Phase 1b   /udemy-exam-prep:create-section N   （1 〜 mock_exams を順に）
              ★ R2: 解説スタイル・難易度・distractor の質（初回のみ）★
              → 残りを生成 → exam-validator で配分/シラバス外/重複検証
              → 長さバイアス検出 → 出典URL正規化 → 選択肢シャッフル（最良シード自動走査）
+             → 別のエージェントが答えを見ずに解き直し（blind-solver）、受講者の目で前提を点検（premise-reviewer）
              ★ R3: セクション全体レビュー ★
              ↓
 Phase 1c   /udemy-exam-prep:review-section <N|all>   （任意・強く推奨）
@@ -84,6 +85,8 @@ Phase 5    /udemy-exam-prep:handle-student-feedback
 | `doc-researcher` | 1つの技術領域を公式ドキュメントで調査し digest（事実リスト＋出典URL＋アンチパターン）を返す。領域数だけ並列起動する |
 | `question-author` | digest を入力に quiz.csv の問題行を生成する。`quiz.csv` のみを書き、`question-bank.md` は触らない |
 | `exam-validator` | CSV整合性・ドメイン配分・タイプ比率・シラバス外・本横断重複を検証し、退避と `question-bank.md` 更新を行う |
+| `blind-solver` | 正解・解説を見ずに解き、答えが見え見え・妥当な選択肢が2つ・ほかの問題からの漏れなどを報告する。直さない |
+| `premise-reviewer` | 受講者の目で、前提や問いの足りない問題、解説が問題文に無い前提を使っている問題を報告する。直さない |
 
 ## 試験プロファイル（`sections.md` front matter）
 

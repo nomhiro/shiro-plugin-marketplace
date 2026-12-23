@@ -4,7 +4,9 @@ from pathlib import Path
 PLUGIN = Path(__file__).resolve().parents[1] / "plugins" / "udemy-exam-prep"
 AGENTS = PLUGIN / "agents"
 
-EXPECTED = {"doc-researcher", "question-author", "exam-validator"}
+EXPECTED = {
+    "doc-researcher", "question-author", "exam-validator", "blind-solver", "premise-reviewer",
+}
 # AI-103 に固定されている痕跡が残っていたら退行
 FORBIDDEN = (
     "AI-103",
@@ -121,3 +123,21 @@ def test_question_author_obeys_the_glossary():
     text = (AGENTS / "question-author.md").read_text(encoding="utf-8")
     assert "glossary" in text and "forbid" in text
     assert "check_style.py" in text
+
+
+def test_reviewers_only_report_and_start_without_being_asked():
+    for name in ("blind-solver", "premise-reviewer"):
+        text = (AGENTS / f"{name}.md").read_text(encoding="utf-8")
+        assert "直しません" in text, name
+        assert "オーケストレータが自分の判断で起動する" in text, name
+
+
+def test_blind_solver_must_not_open_the_answers():
+    text = (AGENTS / "blind-solver.md").read_text(encoding="utf-8")
+    assert "`*-answers.txt`" in text and "開かない" in text
+
+
+def test_pipelines_call_both_reviewers():
+    for skill in ("create-section", "handle-student-feedback", "review-section"):
+        text = (PLUGIN / "skills" / skill / "SKILL.md").read_text(encoding="utf-8")
+        assert "[[blind-solver]]" in text and "[[premise-reviewer]]" in text, skill

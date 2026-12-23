@@ -213,7 +213,7 @@ https://www.udemy.com/course/<courseId>/manage/practice-test/?quizId=<quizId>
 |------|--------|
 | 時間（分） | `sections.md` front matter の `exam.minutes` をそのまま（本番と同条件）。`exam.minutes` が無い資格では `問題数 × 1.5` を使う |
 | 合格最低点（%） | 70 |
-| 質問と回答の順序をランダム化 | **ON**（必須） |
+| 質問と回答の順序をランダム化 | **ON**（講座の `CLAUDE.md` に別の決定があればそれに従う） |
 
 **Playwright の注意点:**
 
