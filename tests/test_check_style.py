@@ -454,3 +454,46 @@ def test_release_status_does_not_match_inside_words():
 
 def test_contract_states_the_release_status_rule():
     assert "提供段階で答えを決めない" in contract_text(STYLE)
+
+
+# --- 問いの文が無い問題は WARN -------------------------------------------------
+#
+# 実績: ある講座の300問で10問が、要件の列挙のあと「2つ選択してください。」だけで
+# 終わっていた。答えを伏せた解き直しは全問正解で、見つからなかった。
+
+def test_bare_choose_without_an_ask_is_a_warning():
+    r = row()
+    r[0] = "次の要件があります。\n・費用を下げる。\n正解はそれぞれ解決策の一部です。2つ選択してください。"
+    errors, warnings = _warns(r)
+    assert errors == []
+    assert any("Row 2 Question" in w and "問いの文" in w for w in warnings)
+
+
+def test_questions_that_say_what_to_choose_are_not_flagged():
+    from scripts.check_style import lacks_ask
+    for q in (
+        "費用を下げます。何を行いますか。正解はそれぞれ解決策の一部です。2つ選択してください。",
+        "費用を下げます。\n実施する操作を2つ選択してください。",
+        "この仕組みについて、正しいものを 2 つ選択してください。",
+        "どれが適切ですか？（2つ選択）",
+        "どれが適切ですか。",
+        "Which two actions should you take? (Choose two.)",
+        "Which actions should you take? Each correct answer presents part of the solution. Select two.",
+        "Q?",
+        "",
+    ):
+        assert not lacks_ask(q), q
+
+
+def test_bare_choose_in_other_shapes_is_flagged():
+    from scripts.check_style import lacks_ask
+    for q in (
+        "担当者が違いの説明を受けている場面。正しいものを2つ選択してください。",
+        "You must cut the cost. Choose two.",
+        "3つ選択してください。",
+    ):
+        assert lacks_ask(q), q
+
+
+def test_contract_tells_authors_to_write_the_ask():
+    assert "問いの文を必ず置く" in contract_text(STYLE)

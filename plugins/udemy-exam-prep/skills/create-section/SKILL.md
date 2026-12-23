@@ -637,6 +637,21 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/audit_course.py" --check-urls   # URL 到�
 > これを防げるのは `research/AUTHORING-GUARDRAILS.md` の**所有表**と、
 > 「既存本の正解肢だけを抽出して候補の事実を照合する」手順だけである。
 
+### Step 8.5: 別のエージェントによる点検（必須・自分で起動する）
+
+**R3 を見せる前に、頼まれなくても済ませる。** 機械検査を通っても、答えが見え見えの問題や、前提の足りない問題は残る。
+
+```bash
+python "${CLAUDE_PLUGIN_ROOT}/scripts/export_for_review.py" <folder>/quiz.csv --out .work/review
+```
+
+1. [[blind-solver]] に `-questions.txt` を渡して解かせ、`--grade <結果の JSON>` で正解と突き合わせる
+2. [[premise-reviewer]] に `-questions.txt` と `-answers.txt` を渡し、受講者の目で前提を点検させる（1 と並列でよい）
+3. 不一致・重い指摘・前提の high / mid を直す。直した問題は `--only` で書き出して、別のエージェントにもう一度解かせる
+4. 直したら Step 5 の検査を通し直す。**ここでの手直しは `quiz.csv` に入るので、原本から再シャッフルしない**（混ぜ直すなら `--adopt`）
+
+止めどころ、答えの漏れの確かめ方、前提を足したあとの解き直しは [[handle-student-feedback]] 手順4.5〜4.7。
+
 ### Step 9: 一時ファイルの後始末（機械的）
 
 エージェントはリポジトリ直下や `research/` に作業用スクリプト・スクラッチを残すことがある（実績: `gen_quiz_*.py` 等が6本残留）。R3 提示前に**オーケストレータ側で機械的に掃除**する（エージェントの自己申告に頼らない）。
@@ -681,6 +696,10 @@ section{N} の問題集生成パイプラインが完了しました。
 
 【正解位置分布】
 （shuffle_options.py の出力をそのまま貼る。採用シードと最悪相対偏差を含む）
+
+【別のエージェントによる点検】
+- 解き直し: 不一致 a件 → 直した b問 / 残した軽い指摘 c件
+- 前提の点検: high d件・mid e件 → 直した f問
 
 【サンプル抜き打ち（3問）】
 （ランダムに3問の全文）
