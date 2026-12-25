@@ -1,10 +1,12 @@
-"""セクションの sources.md を quiz.csv と bank-rows.md から生成する。
+"""セクションの sources.md を quiz.csv と bank-rows.md（無ければ question-bank.md）から生成する。
 
 出典一覧（URL に通し番号を振る）と、問題ごとの対応表を作る。
 Exam Guide にしか根拠がない論点は URL を持たないので、その旨を列で示す。
 
 使い方:
     python "${CLAUDE_PLUGIN_ROOT}/scripts/make_sources_md.py" section02-mock-exam-2
+
+`_parts/bank-rows.md` が無い本（`patch_quiz.py` で作った・直した本）では、question-bank.md のそのセクションの行を使う。
 
 ホスト名の表示名（`source_titles`）と Exam Guide 出典の表記（`guide_citation`）、
 出典に使わないホスト（`forbidden_sources`）は sections.md front matter から読む。
@@ -50,19 +52,40 @@ def build_note(profile: dict) -> str:
     return chr(10).join(lines)
 
 
-def build(section: Path, date: str, profile: dict | None = None) -> str:
+def bank_cells(section: Path, bank: Path) -> tuple[str, list[list[str]]]:
+    """(読んだファイルの名前, 問題ごとの7項目) を返す。
+
+    パートから作った本では bank-rows.md が最新。ただし、そのあと patch_quiz.py で直すと
+    question-bank.md だけが新しくなるので、問題文の冒頭が quiz.csv と合うほうを使う。
+    """
+    heads = ["".join(r[0].split()).replace("|", "/") for r in read_rows(section / "quiz.csv")[1:]]
+    prefix = section.name.split("-")[0]
+    found = []
+    for path in (section / "_parts" / "bank-rows.md", bank):
+        if not path.is_file():
+            continue
+        cells = [[c.strip() for c in line.strip().strip("|").split("|")]
+                 for line in path.read_text(encoding="utf-8-sig").splitlines() if line.startswith("|")]
+        cells = [c for c in cells if len(c) == 7 and c[1].lstrip("Q").isdigit()
+                 and (path != bank or c[0] == prefix)]
+        if cells:
+            stale = sum(not h.startswith("".join(c[6].split())[:30]) for h, c in zip(heads, cells))
+            found.append((abs(len(cells) - len(heads)), stale, len(found), path.name, cells))
+    if not found:
+        raise SystemExit(f"{section.name}: bank-rows.md も {bank} の行も無い")
+    _, _, _, name, cells = min(found)
+    return name, cells
+
+
+def build(section: Path, date: str, profile: dict | None = None, bank: Path = Path("question-bank.md")) -> str:
     profile = profile or {}
     titles = source_titles(profile)
     cite = guide_citation(profile)
     rows = read_rows(section / "quiz.csv")[1:]
-    bank = [
-        [c.strip() for c in line.strip("| ").split(" | ")]
-        for line in (section / "_parts" / "bank-rows.md").read_text(encoding="utf-8").splitlines()
-        if line.startswith("|")
-    ]
-    if len(rows) != len(bank):
+    bank_name, cells = bank_cells(section, bank)
+    if len(rows) != len(cells):
         raise SystemExit(
-            f"{section.name}: quiz.csv {len(rows)} 行と bank-rows.md {len(bank)} 行が一致しない"
+            f"{section.name}: quiz.csv {len(rows)} 行と {bank_name} {len(cells)} 行が一致しない"
         )
 
     urls: OrderedDict[str, int] = OrderedDict()
@@ -93,7 +116,7 @@ def build(section: Path, date: str, profile: dict | None = None) -> str:
     lines += [build_note(profile).strip(), "", "## 問題と出典の対応", "",
               "| 問題# | domain | task_statement | tested_concept | シナリオ | 出典# | Exam Guide 参照 |",
               "|-------|--------|----------------|----------------|---------|-------|----------------|"]
-    for (ids, guide), b in zip(per_q, bank):
+    for (ids, guide), b in zip(per_q, cells):
         _sec, q, dom, ts, concept, scen, _head = b
         src = ", ".join(str(i) for i in ids) if ids else "-"
         lines.append(f"| {q} | {dom} | {ts} | {concept} | {scen} | {src} | {'あり' if guide else ''} |")
@@ -106,6 +129,7 @@ def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description="セクションの sources.md を生成する")
     ap.add_argument("section")
     ap.add_argument("--sections", default="sections.md")
+    ap.add_argument("--bank", default="question-bank.md", help="bank-rows.md が無い本で読む一覧")
     ap.add_argument("--date", default=date.today().isoformat())
     a = ap.parse_args(argv[1:])
 
@@ -115,7 +139,7 @@ def main(argv: list[str]) -> int:
         profile = {}
 
     section = Path(a.section)
-    text = build(section, a.date, profile)
+    text = build(section, a.date, profile, Path(a.bank))
     out = section / "sources.md"
     out.write_text(text, encoding="utf-8", newline="\n")
 

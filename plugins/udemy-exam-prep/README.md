@@ -172,6 +172,9 @@ scenario_ratio:                             # 本の種類ごとの範囲（任�
 sections:
   - slug: section03-mock-exam-1
     scenario_ratio: {max: "70%"}            # 本ごとの範囲（任意・最優先）
+item_rules:                                 # 作問の決まり（check_item_rules.py）。書くと FAIL、無ければ WARN
+  stem_max: 160
+  option_max: 45
 granularity:                                # 細部を問う問題の検出（check_granularity.py）
   severity: warn                            # warn（既定）| fail
   patterns: ["プレビュー API"]              # 追加の正規表現
@@ -227,6 +230,8 @@ sections:
    ドメイン id であること（判定は `check_sources.py` と共通）
 9. `scenario_ratio_min` / `scenario_ratio_max` / `scenario_ratio.<kind>` / `sections[].scenario_ratio`
    があれば、値が "60%" のような 0〜100% の割合であること
+10. `item_rules` があれば、キーが `stem_max` / `option_max`（正の整数）、`extreme_words` / `common_words`（語の並び）、
+    `allow`（`section`・`word`・`reason` を持つ並び）のいずれかであること
 
 ## 対応ベンダーと調査レシピ
 
@@ -267,6 +272,16 @@ python scripts/check_scenario_ratio.py section03-mock-exam-1 --sections sections
 
 # 細部（上限値・課金・API の版）が答えを決めている疑いのある問題（既定 WARN）
 python scripts/check_granularity.py section0*/quiz.csv --sections sections.md
+
+# 作問の決まり（誤答の極端な語・時期の表現・選択数の明示・字数）。JSON も渡せる
+python scripts/check_item_rules.py section0*/quiz.csv --sections sections.md
+
+# 問題を番号で書き出し・差し替え・追加する（question-bank.md も同時に直す）
+python scripts/patch_quiz.py export section03-mock-exam-1 .work/fix.json 12 27
+python scripts/patch_quiz.py apply section03-mock-exam-1 .work/fix.json
+
+# 正解の位置をならす（原本が無い・差し替えた本で使う。--check は分布を見るだけ）
+python scripts/rebalance_options.py section0*/quiz.csv
 
 # 精読後の quiz.csv の日本語と英数字の間の半角スペースを揃える（--check で数えるだけ）
 python scripts/normalize_spacing.py section0*/quiz.csv

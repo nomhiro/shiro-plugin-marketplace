@@ -121,7 +121,37 @@ def validate_profile(profile: dict) -> list[str]:
 
     errs.extend(_validate_source_scope(profile))
     errs.extend(_validate_scenario_ratio(profile))
+    errs.extend(validate_item_rules(profile))
 
+    return errs
+
+
+def item_rules(profile: dict) -> dict:
+    """作問の決まり（check_item_rules.py が読む）。書いていなければ空。"""
+    return profile.get("item_rules") or {}
+
+
+def validate_item_rules(profile: dict) -> list[str]:
+    rules = profile.get("item_rules")
+    if rules is None:
+        return []
+    if not isinstance(rules, dict):
+        return ["item_rules はマッピングにする"]
+    errs = []
+    known = {"stem_max", "option_max", "extreme_words", "common_words", "allow"}
+    if set(rules) - known:
+        errs.append(f"item_rules に知らないキーがある: {', '.join(sorted(map(str, set(rules) - known)))}")
+    for key in ("stem_max", "option_max"):
+        if key in rules and (not isinstance(rules[key], int) or rules[key] < 1):
+            errs.append(f"item_rules.{key} は正の整数にする（現在: {rules[key]!r}）")
+    for key in ("extreme_words", "common_words"):
+        v = rules.get(key, [])
+        if not isinstance(v, list) or any(not isinstance(w, str) or not w for w in v):
+            errs.append(f"item_rules.{key} は語の並びにする")
+    allow = rules.get("allow", [])
+    if not isinstance(allow, list) or any(
+            not isinstance(x, dict) or not all(x.get(k) for k in ("section", "word", "reason")) for x in allow):
+        errs.append("item_rules.allow は {section, word, reason} の並びにする")
     return errs
 
 

@@ -224,6 +224,7 @@ python "$P/check_option_balance.py" <セクション>/_parts/<ドメイン>.csv
 python "$P/check_sources.py" <セクション>/_parts/<ドメイン>.csv
 python "$P/check_style.py" <セクション>/_parts/<ドメイン>.csv --sections sections.md
 python "$P/check_granularity.py" <セクション>/_parts/<ドメイン>.csv --sections sections.md
+python "$P/check_item_rules.py" <セクション>/_parts/<ドメイン>.csv --sections sections.md
 ```
 
 他のドメインのパートがそろっていれば、**書き込まない形で**結合し、既に確定した本との類似を見る
@@ -238,7 +239,8 @@ python "$P/audit_course.py"
 WARN を 0 にしてから報告します。
 
 **`check_granularity.py` 以外がすべて `OK` になるまで直してください。**（粒度は WARN。拾った問題は、
-その細部が答えを決めていないかを読んで確かめ、決めているなら §12 の中核論点に差し替える） `check_style.py` の `WARN`
+その細部が答えを決めていないかを読んで確かめ、決めているなら §12 の中核論点に差し替える）
+`check_item_rules.py` の「語の一致」の WARN は、正解が問題文の言い換えになっていないかを読んで確かめます。`check_style.py` の `WARN`
 （front matter に `style` が無い）は作問者の側では直せないのでオーケストレータに報告します。
 `check_style.py` は §5-1 の書式どおりか（正誤印・`glossary` の禁止訳語を含む）を判定します。**これを最後に回すと、
 書式のずれが全問に乗った状態で発覚して書き直しになります。**最初の1問を書いた

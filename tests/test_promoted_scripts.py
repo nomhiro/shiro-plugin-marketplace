@@ -24,7 +24,8 @@ NL = chr(10)
 PROMOTED = (
     "merge_parts.py", "finalize_section.py", "check_sources.py",
     "audit_course.py", "used_concepts.py", "make_sources_md.py",
-    "check_style.py",
+    "check_style.py", "patch_quiz.py", "rebalance_options.py", "check_item_rules.py",
+    "review_ledger.py", "udemy_publish_server.py",
 )
 
 

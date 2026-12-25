@@ -591,7 +591,7 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/shuffle_options.py" <folder>/quiz.csv
 - 期待票数は「その位置を実際に提供した問題」からのみ積む厳密モデル。4択中心に5/6択が混在しても位置5・6が誤検知にならない
 - `WARN:` が1件も出なければ合格
 
-`<folder>/sources.md` は生成する（手書きしない）。`quiz.csv` と `_parts/bank-rows.md` から
+`<folder>/sources.md` は生成する（手書きしない）。`quiz.csv` と `_parts/bank-rows.md`（無い本では `question-bank.md`）から
 出典一覧と問題ごとの対応表を作る。ホストの表示名と Exam Guide 出典の表記は front matter の
 `source_titles` / `guide_citation` から読む。
 

@@ -47,6 +47,13 @@ scenario_ratio_min: "30%"
 #   severity: warn
 #   patterns: []
 #   allow: []
+# 作問の決まり（check_item_rules.py）。書くと FAIL になり、書かなければ WARN だけ出る
+# item_rules:
+#   stem_max: 160            # 問題文の字数の上限
+#   option_max: 45           # 選択肢の字数の上限
+#   extreme_words: []        # 誤答に使わない語（「すべて」「必ず」などの既定に足す）
+#   common_words: []         # 「問題文の語が正解にだけある」で無視する、どの問題にも出る語
+#   allow: []                # {section: section03, word: すべて, reason: 製品の画面の項目名}
 max_per_concept: 2
 # 非シナリオ型（scenario_ratio_min の分母から除く型）。既定は knowledge のみ
 non_scenario_codes: ["knowledge"]

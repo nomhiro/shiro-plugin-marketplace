@@ -26,6 +26,17 @@ description: 受講者の Q&A・レビュー・メッセージで、問題や解
    - 機械検査を全問にかける: `python "${CLAUDE_PLUGIN_ROOT}/scripts/validate_quiz_csv.py" <quiz.csv>`（Markdown 記法、選択肢の番号参照。改行は警告）と、[[exam-validator]] の検証
    - 同一試験内で同じ概念を2問で出していないかも見る
 4. **CSV を修正する**: 修正は差分（PATCH の JSON）にし、選択肢数・正解数・出典 URL・解説の正誤宣言と `Correct Answers` の矛盾を機械検証してから適用する。適用後に検証を通し、question-bank.md と sources.md を同期する
+   ```bash
+   P="${CLAUDE_PLUGIN_ROOT}/scripts"
+   python "$P/patch_quiz.py" export <folder> .work/fix.json 12 27          # 直す問題だけ JSON に書き出す（番号を省くと全問）
+   python "$P/check_item_rules.py" .work/fix.json --sections sections.md   # 直した JSON を、戻す前に検査する
+   python "$P/patch_quiz.py" apply <folder> .work/fix.json                 # quiz.csv と question-bank.md を同時に直す（検査に落ちたら何も書かない）
+   python "$P/rebalance_options.py" <folder>/quiz.csv --check              # 正解の位置の分布。偏ったら --check を外して並べ替える
+   python "$P/make_sources_md.py" <folder> --sections sections.md
+   ```
+   - **並べ替えは、解き直し（4.5）に渡すファイルを作る前に済ませる。** あとで並べ替えると、回答の選択肢番号が quiz.csv と合わなくなる
+   - `_parts/` や `quiz.raw.csv` がある本では、差し替えは原本に入らない。混ぜ直すときは `shuffle_options.py --adopt` を使う
+   - これらの道具を講座の `tools/` にコピーしない。講座ごとの値（字数の上限・使わない語）は `sections.md` の `item_rules` に書く
 4.5. **解き直し検査をする**（差し替え・書き換えた問題がある改訂では必須。[[blind-solver]]）: 渡すファイルは `python "${CLAUDE_PLUGIN_ROOT}/scripts/export_for_review.py" section0*/quiz.csv --out .work/review` で作り（問題文と選択肢だけの `-questions.txt` と、正解・解説の `-answers.txt` に分かれる）、回答は同じスクリプトの `--grade` で突き合わせる。作成・修正したエージェントとは別のエージェントに、**問題文と選択肢だけ**（正解・解説は渡さない）を渡して解かせ、回答と確信度、気づいた点（「知識が無くても答えが分かる」「妥当な選択肢が2つある」「公式ドキュメントと食い違う」「機能の提供段階（プレビュー・ベータ・GA）で答えが決まる」など）を JSON で書かせる。回答と正解番号を機械で突き合わせる
    - **解かせる指示に「正解の選択肢だけが理由・根拠まで書いていないか」を見る観点を入れる。** 誤答が対処だけを書き、正解だけが「〜なので」「〜のため」と理由を添えていると、知識が無くても答えが分かる。指摘されたら、理由を消すか、誤答にも同じ程度の理由（誤った理由）を書いて形をそろえる
      > 実績: 単一選択に作り直した問題で、正解の選択肢だけが自分の理由を述べていて答えが分かる問題が2問見つかった。形式・配分・長さの機械検査は通っていた
