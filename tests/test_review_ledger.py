@@ -115,6 +115,15 @@ def test_premise_findings_and_common_sense_answers(env, tmp_path, capsys):
     assert run("add", quiz, "--from", pr) == 0 and run("check", quiz) == 1
 
 
+def test_a_file_whose_numbers_cannot_be_read_is_rejected(env, tmp_path, capsys):
+    """読めない番号を黙って飛ばすと、指摘があっても 0 件に見える。"""
+    quiz, _, _, run = env
+    bad = tmp_path / "other.json"
+    bad.write_text(json.dumps([{"q": 1, "answer": [1], "flags": [{"kind": "two_valid", "why": "x"}]}]), encoding="utf-8")
+    assert run("add", quiz, "--from", bad) == 2
+    assert "quiz.csv に無い番号が 1 件" in capsys.readouterr().out
+
+
 def test_check_without_a_ledger_fails(env, tmp_path):
     quiz = env[0]
     assert main(["x", "check", str(quiz), "--ledger", str(tmp_path / "none.json")]) == 2

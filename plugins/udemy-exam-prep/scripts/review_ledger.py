@@ -156,13 +156,21 @@ def main(argv: list[str]) -> int:
         print(f"FAIL {e}")
         return 2
     if a.cmd == "add":
-        data["runs"].append({qid: content_hash(row) for qid, (_, row) in items.items()})
-        for f in a.sources:
-            src = Path(f)
-            if src.resolve() == path.resolve():
+        loaded = []
+        for f in map(Path, a.sources):
+            if f.resolve() == path.resolve():
                 continue
-            found = findings(json.loads(src.read_text(encoding="utf-8-sig")), items)
-            print(f"{f}: 指摘 {len(found)} 件 / 台帳に追加 "
+            entries = json.loads(f.read_text(encoding="utf-8-sig"))
+            # 番号が読めないファイルを受け付けると、指摘があっても「0件」に見える
+            bad = [e for e in entries if str(e.get("id")) not in items]
+            if bad:
+                print(f"FAIL {f}: quiz.csv に無い番号が {len(bad)} 件（例: {bad[0].get('id')!r}。"
+                      "id は 3-12 の形で書く）。台帳は変えていない")
+                return 2
+            loaded.append((f, findings(entries, items)))
+        data["runs"].append({qid: content_hash(row) for qid, (_, row) in items.items()})
+        for src, found in loaded:
+            print(f"{src}: 指摘 {len(found)} 件 / 台帳に追加 "
                   f"{add(data['findings'], found, src.as_posix(), len(data['runs']) - 1)} 件")
         write_ledger(path, data)
         return 0
