@@ -55,6 +55,24 @@ def content_hash(row: list[str]) -> str:
                           .encode("utf-8")).hexdigest()[:16]
 
 
+def shape_error(e: dict) -> str | None:
+    """3つの担当のどの出力の形でもなければ、足りないところを返す。
+
+    読めない形を受け付けると、指摘が書いてあっても「0件」に見える。
+    """
+    if "strength" in e and "answer" in e:                    # commonsense-solver
+        return None
+    if "severity" in e:                                      # premise-reviewer
+        lack = [k for k in ("kind", "why") if not e.get(k)]
+        if e["severity"] not in ("high", "mid", "low"):
+            lack.append("severity（high / mid / low）")
+    elif "answer" in e and isinstance(e.get("flags"), list):  # blind-solver
+        lack = sorted({k for f in e["flags"] for k in ("kind", "why") if not (isinstance(f, dict) and f.get(k))})
+    else:
+        return f"担当の出力の形ではない（項目: {', '.join(map(str, e))}）"
+    return f"{'・'.join(lack)} が無い" if lack else None
+
+
 def findings(entries: list[dict], items: dict) -> list[dict]:
     """1つの結果ファイルから指摘を取り出す。blind-solver / premise-reviewer のどちらの形でもよい。"""
     out = []
@@ -167,6 +185,10 @@ def main(argv: list[str]) -> int:
                 print(f"FAIL {f}: quiz.csv に無い番号が {len(bad)} 件（例: {bad[0].get('id')!r}。"
                       "id は 3-12 の形で書く）。台帳は変えていない")
                 return 2
+            for e in entries:
+                if error := shape_error(e):
+                    print(f"FAIL {f}: {e['id']}: {error}。台帳は変えていない")
+                    return 2
             loaded.append((f, findings(entries, items)))
         data["runs"].append({qid: content_hash(row) for qid, (_, row) in items.items()})
         for src, found in loaded:

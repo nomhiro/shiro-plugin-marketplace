@@ -18,7 +18,8 @@ quiz.csv をそのまま渡すと正解と解説が見えてしまうので、�
 選択肢の番号は quiz.csv の並び（シャッフル後）の番号。
 --grade は、不一致・未回答・CSV に無い番号・二重の回答があれば終了コード 1 を返す。
 --commonsense は、外れるのが普通なので不一致では落とさない。「ほぼ決まる（sure）」と言って当たった問題が
-本の半分を超えるときと、未回答などの記入漏れがあるときに終了コード 1 を返す（割合は --sure-limit で変える）。
+本の半分を超えたら WARN を出す（割合は --sure-limit で変える）。基本の用語を問う分野別演習では超えることがあるので、
+落とさずに人が見て決める。終了コード 1 は、未回答などの記入漏れがあるときだけ。
 """
 from __future__ import annotations
 
@@ -104,9 +105,8 @@ def commonsense(items: dict, answers: list[dict], limit: float) -> tuple[list[st
         hit = {q for q in qs if _picked(by_id[q]) == sorted(correct_indices(items[q][1][14]))}
         easy = [q for q in qs if q in hit and by_id[q]["strength"] == "sure"]
         over = len(easy) > limit * len(qs)
-        failed |= over
         n = {s: sum(by_id[q]["strength"] == s for q in qs) for s in STRENGTHS}
-        lines.append(f"{'FAIL' if over else 'OK'} section{sec}: 知識が無くても選べる {len(easy)}/{len(qs)} 問"
+        lines.append(f"{'WARN' if over else 'OK'} section{sec}: 知識が無くても選べる {len(easy)}/{len(qs)} 問"
                      f"（目安 {limit:.0%} まで）/ 当たり {len(hit)} / sure {n['sure']} lean {n['lean']} guess {n['guess']}")
         lines += [f"  - {q} [{by_id[q].get('how', '?')}] {by_id[q].get('why', '')}" for q in easy]
     return lines, failed

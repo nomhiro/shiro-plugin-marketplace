@@ -652,7 +652,7 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/export_for_review.py" <folder>/quiz.csv --
 1. [[blind-solver]] に `-questions.txt` を渡して解かせ、`--grade <結果の JSON>` で正解と突き合わせる
 2. [[premise-reviewer]] に `-questions.txt` と `-answers.txt` を渡し、受講者の目で前提を点検させる（1 と並列でよい）
    - 同時に [[commonsense-solver]] にも `-questions.txt` だけを渡し、製品の知識なしで解かせる。`--commonsense <結果の JSON>` で
-     「知識が無くても選べる問題」（sure で当たった問題）を数え、本の半分を超えていたら作り直す（直し方と止めどころは [[handle-student-feedback]] 4.65）
+     「知識が無くても選べる問題」（sure で当たった問題）を数え、本の半分を超えていたら（WARN）直す。直して解かせ直すのは1回までで、残りは件数を報告する（直し方と止めどころは [[handle-student-feedback]] 4.65）
 3. **指摘を台帳に集め**、不一致・重い指摘・前提の high / mid を1件ずつ「直した（fixed）」か「残した（kept）」にする（理由は必須）。
    直した問題は `--only` で書き出して、別のエージェントにもう一度解かせ、新しい結果も `add` する
    ```bash

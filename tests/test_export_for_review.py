@@ -67,8 +67,11 @@ def test_commonsense_counts_only_sure_and_correct(quiz, tmp_path, capsys):
     out = capsys.readouterr().out
     assert "1/2 問" in out and "3-1 [echo] 言い換え" in out and "- 3-2" not in out
     assert run(hit, {"answer": [1, 3], "strength": "lean"}) == 0
-    assert run(hit, {"answer": [1, 3], "strength": "sure"}) == 1
+    capsys.readouterr()
+    assert run(hit, {"answer": [1, 3], "strength": "sure"}) == 0           # 超えても落とさず、人が決める
+    assert capsys.readouterr().out.startswith("WARN section3")
     assert run(hit, {"answer": [1, 3], "strength": "sure"}, "--sure-limit", "1") == 0
+    assert capsys.readouterr().out.startswith("OK section3")
     assert run(hit, {"answer": [1, 3]}) == 1                               # strength の書き漏れ
 
 

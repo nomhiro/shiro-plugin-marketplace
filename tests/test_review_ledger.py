@@ -1,9 +1,11 @@
 """review_ledger.py: 重い指摘が、直しも見送りもされないまま残るのを防ぐ。"""
 import json
+import re
+from pathlib import Path
 
 import pytest
 
-from scripts.review_ledger import main
+from scripts.review_ledger import findings, main, shape_error
 from scripts.validate_quiz_csv import HEADER, write_rows
 
 
@@ -122,6 +124,30 @@ def test_a_file_whose_numbers_cannot_be_read_is_rejected(env, tmp_path, capsys):
     bad.write_text(json.dumps([{"q": 1, "answer": [1], "flags": [{"kind": "two_valid", "why": "x"}]}]), encoding="utf-8")
     assert run("add", quiz, "--from", bad) == 2
     assert "quiz.csv に無い番号が 1 件" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("entry", [
+    {"id": "3-1", "answer": [2], "issues": [{"kind": "two_valid", "why": "x"}]},      # flags ではない
+    {"id": "3-1", "answer": [2], "flags": [{"type": "two_valid", "why": "x"}]},       # kind ではない
+    {"id": "3-1", "severity": "mid", "type": "unclear", "problem": "x"},
+    {"id": "3-1", "severity": "重大", "kind": "unclear", "why": "x"},
+])
+def test_an_unknown_shape_is_rejected(env, tmp_path, entry):
+    quiz, _, _, run = env
+    bad = tmp_path / "other.json"
+    bad.write_text(json.dumps([entry]), encoding="utf-8")
+    assert run("add", quiz, "--from", bad) == 2
+
+
+@pytest.mark.parametrize("agent, count", [("blind-solver", 1), ("premise-reviewer", 1), ("commonsense-solver", 0)])
+def test_the_format_in_each_agent_file_is_readable(agent, count):
+    """エージェントの出力例と、台帳の読み方がずれないようにする。"""
+    text = (Path(__file__).resolve().parent.parent / "plugins" / "udemy-exam-prep" / "agents" / f"{agent}.md"
+            ).read_text(encoding="utf-8")
+    entries = json.loads(re.search(r"```json\n(.*?)```", text, re.S)[1])
+    assert [shape_error(e) for e in entries] == [None]
+    got = findings(entries, {})
+    assert len(got) == count and all(f["kind"] != "?" and f["why"] for f in got)
 
 
 def test_check_without_a_ledger_fails(env, tmp_path):
