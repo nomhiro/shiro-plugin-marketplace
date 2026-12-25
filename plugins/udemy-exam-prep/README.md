@@ -1,6 +1,6 @@
 # udemy-exam-prep
 
-認定資格の試験対策問題集（Udemy 演習テスト講座）を作るハーネス。公式ドキュメントの調査から、本番相当フル模試の生成・検証、Udemy へのアップロードまでを、スキル10個・サブエージェント3個・検証スクリプト群で自動化します。
+認定資格の試験対策問題集（Udemy 演習テスト講座）を作るハーネス。公式ドキュメントの調査から、本番相当フル模試の生成・検証、Udemy へのアップロードまでを、スキル10個・サブエージェント6個・検証スクリプト群で自動化します。
 
 資格固有の情報は **プロジェクト側 `sections.md` の YAML front matter だけ** が持ちます。ハーネス自体は資格非依存なので、同じプラグインを任意のベンダー・任意の資格に使えます。
 
@@ -38,7 +38,8 @@ Phase 1b   /udemy-exam-prep:create-section N   （1 〜 mock_exams を順に）
              ★ R2: 解説スタイル・難易度・distractor の質（初回のみ）★
              → 残りを生成 → exam-validator で配分/シラバス外/重複検証
              → 長さバイアス検出 → 出典URL正規化 → 選択肢シャッフル（最良シード自動走査）
-             → 別のエージェントが答えを見ずに解き直し（blind-solver）、受講者の目で前提を点検（premise-reviewer）
+             → 別のエージェントが答えを見ずに解き直し（blind-solver）、受講者の目で前提を点検（premise-reviewer）、
+               製品の知識なしで選べる問題を探す（commonsense-solver）
              ★ R3: セクション全体レビュー ★
              ↓
 Phase 1c   /udemy-exam-prep:review-section <N|all>   （任意・強く推奨）
@@ -87,6 +88,7 @@ Phase 5    /udemy-exam-prep:handle-student-feedback
 | `exam-validator` | CSV整合性・ドメイン配分・タイプ比率・シラバス外・本横断重複を検証し、退避と `question-bank.md` 更新を行う |
 | `blind-solver` | 正解・解説を見ずに解き、答えが見え見え・妥当な選択肢が2つ・ほかの問題からの漏れなどを報告する。直さない |
 | `premise-reviewer` | 受講者の目で、前提や問いの足りない問題、解説が問題文に無い前提を使っている問題を報告する。直さない |
+| `commonsense-solver` | 製品の知識を使わず常識と文の作りだけで解き、知識が無くても選べる問題を報告する。直さない |
 
 ## 試験プロファイル（`sections.md` front matter）
 
@@ -304,6 +306,11 @@ python scripts/find_in_books.py Actor-Critic --answers-only
 
 # ユーザー指定の必須収録が実際に入っているか（screening）
 python scripts/check_must_include.py research/must-include.md
+
+# 点検に渡すファイルの書き出しと採点（--commonsense は、知識が無くても選べる問題を数える）
+python scripts/export_for_review.py section0*/quiz.csv --out .work/review
+python scripts/export_for_review.py section0*/quiz.csv --grade .work/review/solve-*.json
+python scripts/export_for_review.py section0*/quiz.csv --commonsense .work/review/cs-*.json
 
 # 点検の指摘の台帳（重い指摘に「直した・残した」が書かれていなければ FAIL）
 python scripts/review_ledger.py add section0*/quiz.csv --from .work/review/*.json

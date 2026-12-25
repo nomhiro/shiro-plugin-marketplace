@@ -6,6 +6,7 @@ AGENTS = PLUGIN / "agents"
 
 EXPECTED = {
     "doc-researcher", "question-author", "exam-validator", "blind-solver", "premise-reviewer",
+    "commonsense-solver",
 }
 # AI-103 に固定されている痕跡が残っていたら退行
 FORBIDDEN = (
@@ -126,7 +127,7 @@ def test_question_author_obeys_the_glossary():
 
 
 def test_reviewers_only_report_and_start_without_being_asked():
-    for name in ("blind-solver", "premise-reviewer"):
+    for name in ("blind-solver", "premise-reviewer", "commonsense-solver"):
         text = (AGENTS / f"{name}.md").read_text(encoding="utf-8")
         assert "直しません" in text, name
         assert "オーケストレータが自分の判断で起動する" in text, name
@@ -135,6 +136,14 @@ def test_reviewers_only_report_and_start_without_being_asked():
 def test_blind_solver_must_not_open_the_answers():
     text = (AGENTS / "blind-solver.md").read_text(encoding="utf-8")
     assert "`*-answers.txt`" in text and "開かない" in text
+
+
+def test_commonsense_solver_opens_only_the_questions():
+    text = (AGENTS / "commonsense-solver.md").read_text(encoding="utf-8")
+    assert "以外は開かない" in text and "`*-answers.txt`" in text
+    assert "WebFetch" not in front_matter(AGENTS / "commonsense-solver.md")
+    for skill in ("create-section", "handle-student-feedback"):
+        assert "[[commonsense-solver]]" in (PLUGIN / "skills" / skill / "SKILL.md").read_text(encoding="utf-8"), skill
 
 
 def test_pipelines_call_both_reviewers():
