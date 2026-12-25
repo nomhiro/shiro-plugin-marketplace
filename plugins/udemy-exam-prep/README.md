@@ -307,6 +307,10 @@ python scripts/check_must_include.py research/must-include.md
 
 # Udemy に投入した演習テストを quiz.csv と全問照合する（出す JS をログイン済みのページで実行）
 python scripts/upload_fingerprint.py section0*/quiz.csv --print-js --quiz-ids 111,222,333
+python scripts/upload_fingerprint.py section0*/quiz.csv --print-js --quiz-ids 111,222,333 --draft   # 公開前の下書き
+
+# 下書きの全問照合 → 一致したときだけテスト名・時間を変更、講座ページの保存と更新（ページ側は udemy_publish_helper.js）
+python scripts/udemy_publish_server.py . --config .upload/publish.json
 ```
 
 CSV の読み書きは `scripts/validate_quiz_csv.py` の `read_rows` / `write_rows` を使います（`utf-8` / BOM 無し / `newline=''` / `QUOTE_MINIMAL` が保証されます）。
