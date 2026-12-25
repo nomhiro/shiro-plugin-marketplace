@@ -14,6 +14,7 @@
   4. 正解肢の長さバイアス検出（margin・正解肢が全部最長。内容修正が必要なのでシャッフル前に置く）
   4.1 シナリオ率（front matter の範囲。本の種類・本ごとに指定できる）
   4.2 粒度（上限値・課金・API の版を問う問題の WARN）
+  4.3 作問の決まり（極端な語・時期の表現・字数。front matter に item_rules があれば FAIL、無ければ WARN）
   5. 出典 URL のロケール正規化（冪等）
   6. ドメイン配分の検証（question-bank 追記前）
   7. question-bank.md に追記
@@ -198,6 +199,9 @@ def main(argv: list[str]) -> int:
     # 既定は WARN（止めない）。front matter の granularity.severity: fail で止める
     run("4.2 粒度（上限値・課金・API の版が答えを決めていないか）",
         [str(HERE / "check_granularity.py"), quiz, "--sections", a.sections])
+    # front matter に item_rules を書いた講座だけ FAIL で止める（書いていなければ WARN）
+    run("4.3 作問の決まり（極端な語・時期の表現・字数）",
+        [str(HERE / "check_item_rules.py"), quiz, "--sections", a.sections])
     run("5. 出典 URL の正規化", [str(HERE / "normalize_urls.py"), quiz])
     run("6. ドメイン配分（question-bank 追記前）",
         [str(HERE / "validate_exam.py"), "--sections", a.sections, quiz])

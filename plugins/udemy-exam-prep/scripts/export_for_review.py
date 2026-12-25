@@ -11,10 +11,15 @@ quiz.csv をそのまま渡すと正解と解説が見えてしまうので、�
     python "${CLAUDE_PLUGIN_ROOT}/scripts/export_for_review.py" section0*/quiz.csv --out .work/review2 --only 3-12,5-7
     # 解き直しの回答（JSON）を Correct Answers と突き合わせる
     python "${CLAUDE_PLUGIN_ROOT}/scripts/export_for_review.py" section0*/quiz.csv --grade .work/review/solve-*.json
+    # 常識だけで解いた結果（commonsense-solver）を集計し、知識が無くても選べる問題を挙げる
+    python "${CLAUDE_PLUGIN_ROOT}/scripts/export_for_review.py" section0*/quiz.csv --commonsense .work/review/cs-*.json
 
 問題の番号は「セクション番号-問題番号」（例: 3-12）。セクション番号はフォルダ名 sectionNN から取る。
 選択肢の番号は quiz.csv の並び（シャッフル後）の番号。
 --grade は、不一致・未回答・CSV に無い番号・二重の回答があれば終了コード 1 を返す。
+--commonsense は、外れるのが普通なので不一致では落とさない。「ほぼ決まる（sure）」と言って当たった問題が
+本の半分を超えたら WARN を出す（割合は --sure-limit で変える）。基本の用語を問う分野別演習では超えることがあるので、
+落とさずに人が見て決める。終了コード 1 は、未回答などの記入漏れがあるときだけ。
 """
 from __future__ import annotations
 
@@ -30,6 +35,7 @@ if __package__ in (None, ""):
 from scripts._console import safe_stdout  # noqa: E402
 from scripts.validate_quiz_csv import OPTION_PAIRS, correct_indices, read_rows  # noqa: E402
 
+STRENGTHS = ("sure", "lean", "guess")
 SECTION_RE = re.compile(r"section0*(\d+)", re.I)
 
 
@@ -78,6 +84,34 @@ def export(items: dict, out_dir: Path) -> list[Path]:
     return written
 
 
+def _picked(answer: dict) -> list[str]:
+    raw = answer.get("answer")
+    return sorted(str(x) for x in (raw if isinstance(raw, list) else [raw]))
+
+
+def commonsense(items: dict, answers: list[dict], limit: float) -> tuple[list[str], bool]:
+    """常識だけで解いた結果を本ごとに集計する。(表示する行, 落とすか) を返す。"""
+    lines, failed = [], False
+    by_id = {str(a.get("id")): a for a in answers}
+    missing = [q for q in items if by_id.get(q, {}).get("strength") not in STRENGTHS]
+    if missing or len(by_id) != len(answers) or set(by_id) - set(items):
+        failed = True
+        lines.append(f"FAIL 記入漏れ・重複・CSV に無い番号がある（漏れ: {', '.join(missing[:10]) or 'なし'}）")
+    books: dict[str, list[str]] = {}
+    for q in items:
+        if q not in missing:
+            books.setdefault(q.split("-")[0], []).append(q)
+    for sec, qs in books.items():
+        hit = {q for q in qs if _picked(by_id[q]) == sorted(correct_indices(items[q][1][14]))}
+        easy = [q for q in qs if q in hit and by_id[q]["strength"] == "sure"]
+        over = len(easy) > limit * len(qs)
+        n = {s: sum(by_id[q]["strength"] == s for q in qs) for s in STRENGTHS}
+        lines.append(f"{'WARN' if over else 'OK'} section{sec}: 知識が無くても選べる {len(easy)}/{len(qs)} 問"
+                     f"（目安 {limit:.0%} まで）/ 当たり {len(hit)} / sure {n['sure']} lean {n['lean']} guess {n['guess']}")
+        lines += [f"  - {q} [{by_id[q].get('how', '?')}] {by_id[q].get('why', '')}" for q in easy]
+    return lines, failed
+
+
 def grade(items: dict, answers: list[dict]) -> list[str]:
     """不一致・未回答・余分・二重の回答を列挙する。"""
     problems, seen = [], set()
@@ -90,8 +124,7 @@ def grade(items: dict, answers: list[dict]) -> list[str]:
             problems.append(f"{qid}: 回答が2つあります")
             continue
         seen.add(qid)
-        raw = a.get("answer")
-        got = sorted(str(x) for x in (raw if isinstance(raw, list) else [raw]))
+        got = _picked(a)
         want = sorted(correct_indices(items[qid][1][14]))
         if got != want:
             problems.append(f"{qid}: 回答 {','.join(got)} / 正解 {','.join(want)}")
@@ -106,9 +139,12 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--out", help="書き出し先のフォルダ")
     ap.add_argument("--only", help="対象の問題番号（例: 3-12,5-7）")
     ap.add_argument("--grade", nargs="+", metavar="JSON", help="解き直しの結果ファイル")
+    ap.add_argument("--commonsense", nargs="+", metavar="JSON", help="常識だけで解いた結果ファイル")
+    ap.add_argument("--sure-limit", type=float, default=0.5,
+                    help="知識が無くても選べる問題の、本ごとの割合の目安（既定 0.5）")
     a = ap.parse_args(argv[1:])
-    if not a.out and not a.grade:
-        ap.error("--out か --grade を指定してください")
+    if not (a.out or a.grade or a.commonsense):
+        ap.error("--out・--grade・--commonsense のどれかを指定してください")
     try:
         items = load(a.targets)
     except ValueError as e:
@@ -124,6 +160,12 @@ def main(argv: list[str]) -> int:
     if a.out:
         for p in export(items, Path(a.out)):
             print(f"書き出し: {p}")
+    if a.commonsense:
+        lines, failed = commonsense(
+            items, [x for f in a.commonsense for x in json.loads(Path(f).read_text(encoding="utf-8-sig"))], a.sure_limit)
+        print("\n".join(lines))
+        if failed:
+            return 1
     if a.grade:
         answers = [x for f in a.grade for x in json.loads(Path(f).read_text(encoding="utf-8-sig"))]
         problems = grade(items, answers)

@@ -16,10 +16,29 @@ LLM が問題を書くと、正解肢に根拠や仕組みの説明を書き込�
 欠陥として報告してしまう（実測: 正解長が他の 1.03 倍でも 71% が「最長」になる）。
 受講者が知覚できるのは差の大きさなので margin で測る。
 
-  - 1問ごと: margin が margin_limit を超えていないか（既定 +20%）
-             選択肢の長さの散らばり (max-min)/max が spread 以内か（既定 30%）
-  - ファイル全体: margin の平均が mean_limit 以内か（既定 +8%）
-                  margin_limit 超の問題の割合が share_limit 以内か（既定 15%）
+FAIL（終了コード 1。長さだけで正解を選べる）:
+
+  - 1問ごと: 正解肢が2位を margin_limit（既定 +20%）**かつ** min_gap（既定 8字）以上、上回る
+  - ファイル全体: margin の平均が mean_limit（既定 +8%）を超える
+                  目立って長い問題（上の条件）の割合が share_limit（既定 15%）を超える
+  - multi-select: 正解肢が全部最長（下記）
+  - 字数稼ぎのタグ（下記）
+
+WARN（終了コードは変えない。読んで決める）:
+
+  - 選択肢の長さの散らばり (max-min)/max が spread（既定 30%）を超える
+  - 正解肢だけが目立って短い（最短の誤答肢の 70% 未満、かつ 8字以上短い）
+  - 正解肢だけが最長の問題が 30% を超える（10問以上のファイルだけ）
+
+**割合だけで FAIL にしない。** 製品名や短い句を並べた問題では、数字の差でも割合は大きく出る
+（`Azure Vision` と `Azure Language` のような2〜4字の差で 20% を超える）。受講者の目に留まるのは
+字数の差なので、字数の条件を足した。散らばりは「長いものを選べば当たる」ことを意味しないので、
+FAIL から外して WARN にした。
+
+> 実績: 製品名を選ばせる問題の多い講座を、人が読んで長さの手がかりが無いところまで直しても、
+> 旧基準では6本とも FAIL のままだった（49件のうち35件が散らばりだけ、残り14件のうち10件は
+> 全選択肢が18字以内）。通らない検査は無視されるようになる。一方、受講者から「長いものを
+> 選べば当たる」と指摘された旧版は、新しい基準でも6本とも FAIL になる。
 
 ## multi-select も検査する
 
@@ -49,7 +68,7 @@ multi-select は **最も短い正解肢が、最も長い誤答肢をどれだ�
 > 実績: この停止を通すために作問エージェントが `FCN(モデル)` のような
 > **意味のないタグで字数を稼いだ**（20件）。検査のために内容を歪めさせては本末転倒。
 
-そこで**全選択肢が `SHORT_OPTION_MAX_LEN` 以内なら散らばりは許容**し、
+そこで**全選択肢が `SHORT_OPTION_MAX_LEN` 以内なら散らばりの WARN も出さず**、
 代わりに**字数稼ぎタグそのものを検出**する。
 
 使い方:
@@ -75,10 +94,18 @@ from scripts.validate_quiz_csv import OPTION_PAIRS, correct_indices, read_rows
 DEFAULT_SPREAD = 0.30
 # 正解肢が2位をこれ以上上回ったら「目立って長い」= 攻略可能とみなす
 DEFAULT_MARGIN = 0.20
+# margin が大きくても、字数の差がこれ未満なら目立たないとみなす。
+# 短い選択肢（製品名・短い句）では数字の差でも割合が 20% を超えるため
+DEFAULT_MIN_GAP = 8
 # margin の平均の上限（0 に近いほど良い）
 DEFAULT_MEAN = 0.08
-# margin 超過問題の割合の上限
+# 目立って長い問題の割合の上限
 DEFAULT_SHARE = 0.15
+# 正解肢が最短の誤答肢のこの割合未満（かつ DEFAULT_MIN_GAP 字以上短い）なら WARN
+SHORTEST_RATIO = 0.70
+# 正解肢だけが最長の問題がこの割合を超えたら WARN（少ない問題数では揺れるので下限を置く）
+SOLE_LONGEST_SHARE = 0.30
+SOLE_LONGEST_MIN_N = 10
 # 「短い選択肢だけの問題」と見なす上限。これ以内なら散らばりを免除する。
 #
 # **英語の術語は日本語より長くなる。** `Contrastive Loss`(16字) と
@@ -128,6 +155,9 @@ def analyze(path) -> dict:
             "max_len": mx,
             # 正解肢が2位の選択肢をどれだけ上回るか。負なら最長ではない
             "margin": (lengths[c] - second) / second if second else 0.0,
+            # 2位との字数の差と、最短の誤答肢との字数の差（どちらも正なら正解が長い）
+            "gap": lengths[c] - second,
+            "shortfall": min(others) - lengths[c] if others else 0,
             "is_longest": lengths[c] == mx,
             "is_shortest": lengths[c] == mn,
             "ratio": lengths[c] / (sum(others) / len(others)) if others else 1.0,
@@ -258,33 +288,68 @@ def padding_tags(path) -> list[str]:
     return out
 
 
-def problems(
+def is_conspicuous(e: dict, margin_limit: float = DEFAULT_MARGIN,
+                   min_gap: int = DEFAULT_MIN_GAP) -> bool:
+    """正解肢が目立って長いか。割合と字数の両方で超えたときだけ。"""
+    return e["margin"] > margin_limit and e["gap"] >= min_gap
+
+
+def _numbers(entries: list[dict], limit: int = 15) -> str:
+    qs = [f"Q{e['q']}" for e in entries]
+    return ", ".join(qs[:limit]) + (f" 他 {len(qs) - limit} 問" if len(qs) > limit else "")
+
+
+def warnings(
     result: dict,
     spread: float = DEFAULT_SPREAD,
     margin_limit: float = DEFAULT_MARGIN,
-    mean_limit: float = DEFAULT_MEAN,
-    share_limit: float = DEFAULT_SHARE,
+    min_gap: int = DEFAULT_MIN_GAP,
     short_max: int = SHORT_OPTION_MAX_LEN,
 ) -> list[str]:
+    """WARN にするもの。それだけでは正解を選べないが、読んで確かめたい偏り。"""
+    if result["n"] == 0:
+        return []
+    entries = result["per_question"]
+    out: list[str] = []
+    # 全選択肢が短い問題は免除する。用語名を裸で並べた形は散らばりが大きく出るが、
+    # 長いものを選んでも正解にはならない
+    scattered = [e for e in entries
+                 if e["spread"] > spread and e["max_len"] > short_max
+                 and not is_conspicuous(e, margin_limit, min_gap)]
+    if scattered:
+        out.append(f"選択肢の長さの散らばりが {spread:.0%} を超える {len(scattered)} 問: {_numbers(scattered)}")
+    short = [e for e in entries
+             if e["shortfall"] >= min_gap
+             and e["lengths"][e["correct"]] < SHORTEST_RATIO * (e["lengths"][e["correct"]] + e["shortfall"])]
+    if short:
+        out.append(f"正解肢だけが目立って短い {len(short)} 問: {_numbers(short)}")
+    sole = [e for e in entries if e["gap"] > 0]
+    if result["n"] >= SOLE_LONGEST_MIN_N and len(sole) / result["n"] > SOLE_LONGEST_SHARE:
+        out.append(f"正解肢だけが最長の問題が {len(sole)}/{result['n']} 問"
+                   f"（{len(sole) / result['n']:.0%}。目安 {SOLE_LONGEST_SHARE:.0%} まで）")
+    return out
+
+
+def problems(
+    result: dict,
+    margin_limit: float = DEFAULT_MARGIN,
+    mean_limit: float = DEFAULT_MEAN,
+    share_limit: float = DEFAULT_SHARE,
+    min_gap: int = DEFAULT_MIN_GAP,
+) -> list[str]:
+    """FAIL にするもの（長さだけで正解を選べる欠陥）。"""
     if result["n"] == 0:
         return []
 
     out: list[str] = []
     over: list[dict] = []
     for e in result["per_question"]:
-        if e["margin"] > margin_limit:
+        if is_conspicuous(e, margin_limit, min_gap):
             over.append(e)
             out.append(
-                f"Q{e['q']}: 正解肢が2位より {e['margin']:+.0%} 長い"
-                f"（上限 {margin_limit:+.0%}）{e['lengths']}（正解 {e['correct']}）"
+                f"Q{e['q']}: 正解肢が2位より {e['margin']:+.0%}・{e['gap']}字 長い"
+                f"（上限 {margin_limit:+.0%} かつ {min_gap}字）{e['lengths']}（正解 {e['correct']}）"
                 " - 不正解肢を具体化して長さを揃える"
-            )
-        elif e["spread"] > spread and e.get("max_len", 0) > short_max:
-            # 全選択肢が短い問題は免除する。用語名を裸で並べた形は
-            # 散らばりが大きく出るが、長いものを選んでも正解にはならない
-            out.append(
-                f"Q{e['q']}: 選択肢の長さの散らばり {e['spread']:.0%} が"
-                f"上限 {spread:.0%} を超える {e['lengths']}（正解 {e['correct']}）"
             )
 
     if result["mean_margin"] > mean_limit:
@@ -296,7 +361,7 @@ def problems(
     share = len(over) / result["n"]
     if share > share_limit:
         out.append(
-            f"margin {margin_limit:+.0%} 超の問題が {len(over)}/{result['n']} 問"
+            f"正解肢が目立って長い問題が {len(over)}/{result['n']} 問"
             f"（{share:.0%}）で上限 {share_limit:.0%} を超える"
         )
     return out
@@ -307,13 +372,15 @@ def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description="正解肢の長さバイアスを検出する")
     ap.add_argument("csv_paths", nargs="+")
     ap.add_argument("--spread", type=float, default=DEFAULT_SPREAD,
-                    help="1問の選択肢長の散らばりの上限（既定 0.30）")
+                    help="1問の選択肢長の散らばりの目安（既定 0.30。超えたら WARN）")
     ap.add_argument("--margin", type=float, default=DEFAULT_MARGIN,
                     help="正解肢が2位を上回ってよい割合の上限（既定 0.20）")
+    ap.add_argument("--min-gap", type=int, default=DEFAULT_MIN_GAP,
+                    help="2位との差がこの字数未満なら、割合が上限を超えても FAIL にしない（既定 8）")
     ap.add_argument("--mean", type=float, default=DEFAULT_MEAN,
                     help="margin の平均の上限（既定 0.08）")
     ap.add_argument("--share", type=float, default=DEFAULT_SHARE,
-                    help="margin 超過問題の割合の上限（既定 0.15）")
+                    help="目立って長い問題の割合の上限（既定 0.15）")
     ap.add_argument("--short-max", type=int, default=SHORT_OPTION_MAX_LEN,
                     help="この字数以内の選択肢だけの問題は散らばりを免除する（既定 18）")
     ap.add_argument("--ms-all-longest", choices=("fail", "warn", "off"), default="fail",
@@ -327,7 +394,7 @@ def main(argv: list[str]) -> int:
 
         errs: list[str] = []
         if result["n"]:
-            errs += problems(result, a.spread, a.margin, a.mean, a.share, a.short_max)
+            errs += problems(result, a.margin, a.mean, a.share, a.min_gap)
         errs += multi_select_problems(ms, a.margin, a.short_max)
         errs += padding_tags(target)
         longest = all_longest_problems(ms, a.short_max) if a.ms_all_longest != "off" else []
@@ -368,9 +435,11 @@ def main(argv: list[str]) -> int:
                 print(f"  ... 他 {len(errs) - 20} 件")
         else:
             print(f"OK   {head}")
+        warns = warnings(result, a.spread, a.margin, a.min_gap, a.short_max)
         if a.ms_all_longest == "warn":
-            for e in longest:
-                print(f"  WARN {e}")
+            warns += longest
+        for w in warns:
+            print(f"  WARN {w}")
 
     return 1 if failed else 0
 

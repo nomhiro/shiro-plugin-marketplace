@@ -1,6 +1,6 @@
 # udemy-exam-prep
 
-認定資格の試験対策問題集（Udemy 演習テスト講座）を作るハーネス。公式ドキュメントの調査から、本番相当フル模試の生成・検証、Udemy へのアップロードまでを、スキル10個・サブエージェント3個・検証スクリプト群で自動化します。
+認定資格の試験対策問題集（Udemy 演習テスト講座）を作るハーネス。公式ドキュメントの調査から、本番相当フル模試の生成・検証、Udemy へのアップロードまでを、スキル10個・サブエージェント6個・検証スクリプト群で自動化します。
 
 資格固有の情報は **プロジェクト側 `sections.md` の YAML front matter だけ** が持ちます。ハーネス自体は資格非依存なので、同じプラグインを任意のベンダー・任意の資格に使えます。
 
@@ -38,7 +38,8 @@ Phase 1b   /udemy-exam-prep:create-section N   （1 〜 mock_exams を順に）
              ★ R2: 解説スタイル・難易度・distractor の質（初回のみ）★
              → 残りを生成 → exam-validator で配分/シラバス外/重複検証
              → 長さバイアス検出 → 出典URL正規化 → 選択肢シャッフル（最良シード自動走査）
-             → 別のエージェントが答えを見ずに解き直し（blind-solver）、受講者の目で前提を点検（premise-reviewer）
+             → 別のエージェントが答えを見ずに解き直し（blind-solver）、受講者の目で前提を点検（premise-reviewer）、
+               製品の知識なしで選べる問題を探す（commonsense-solver）
              ★ R3: セクション全体レビュー ★
              ↓
 Phase 1c   /udemy-exam-prep:review-section <N|all>   （任意・強く推奨）
@@ -87,6 +88,7 @@ Phase 5    /udemy-exam-prep:handle-student-feedback
 | `exam-validator` | CSV整合性・ドメイン配分・タイプ比率・シラバス外・本横断重複を検証し、退避と `question-bank.md` 更新を行う |
 | `blind-solver` | 正解・解説を見ずに解き、答えが見え見え・妥当な選択肢が2つ・ほかの問題からの漏れなどを報告する。直さない |
 | `premise-reviewer` | 受講者の目で、前提や問いの足りない問題、解説が問題文に無い前提を使っている問題を報告する。直さない |
+| `commonsense-solver` | 製品の知識を使わず常識と文の作りだけで解き、知識が無くても選べる問題を報告する。直さない |
 
 ## 試験プロファイル（`sections.md` front matter）
 
@@ -170,6 +172,9 @@ scenario_ratio:                             # 本の種類ごとの範囲（任�
 sections:
   - slug: section03-mock-exam-1
     scenario_ratio: {max: "70%"}            # 本ごとの範囲（任意・最優先）
+item_rules:                                 # 作問の決まり（check_item_rules.py）。書くと FAIL、無ければ WARN
+  stem_max: 160
+  option_max: 45
 granularity:                                # 細部を問う問題の検出（check_granularity.py）
   severity: warn                            # warn（既定）| fail
   patterns: ["プレビュー API"]              # 追加の正規表現
@@ -225,6 +230,8 @@ sections:
    ドメイン id であること（判定は `check_sources.py` と共通）
 9. `scenario_ratio_min` / `scenario_ratio_max` / `scenario_ratio.<kind>` / `sections[].scenario_ratio`
    があれば、値が "60%" のような 0〜100% の割合であること
+10. `item_rules` があれば、キーが `stem_max` / `option_max`（正の整数）、`extreme_words` / `common_words`（語の並び）、
+    `allow`（`section`・`word`・`reason` を持つ並び）のいずれかであること
 
 ## 対応ベンダーと調査レシピ
 
@@ -266,6 +273,16 @@ python scripts/check_scenario_ratio.py section03-mock-exam-1 --sections sections
 # 細部（上限値・課金・API の版）が答えを決めている疑いのある問題（既定 WARN）
 python scripts/check_granularity.py section0*/quiz.csv --sections sections.md
 
+# 作問の決まり（誤答の極端な語・時期の表現・選択数の明示・字数）。JSON も渡せる
+python scripts/check_item_rules.py section0*/quiz.csv --sections sections.md
+
+# 問題を番号で書き出し・差し替え・追加する（question-bank.md も同時に直す）
+python scripts/patch_quiz.py export section03-mock-exam-1 .work/fix.json 12 27
+python scripts/patch_quiz.py apply section03-mock-exam-1 .work/fix.json
+
+# 正解の位置をならす（原本が無い・差し替えた本で使う。--check は分布を見るだけ）
+python scripts/rebalance_options.py section0*/quiz.csv
+
 # 精読後の quiz.csv の日本語と英数字の間の半角スペースを揃える（--check で数えるだけ）
 python scripts/normalize_spacing.py section0*/quiz.csv
 
@@ -305,8 +322,22 @@ python scripts/find_in_books.py Actor-Critic --answers-only
 # ユーザー指定の必須収録が実際に入っているか（screening）
 python scripts/check_must_include.py research/must-include.md
 
+# 点検に渡すファイルの書き出しと採点（--commonsense は、知識が無くても選べる問題を数える）
+python scripts/export_for_review.py section0*/quiz.csv --out .work/review
+python scripts/export_for_review.py section0*/quiz.csv --grade .work/review/solve-*.json
+python scripts/export_for_review.py section0*/quiz.csv --commonsense .work/review/cs-*.json
+
+# 点検の指摘の台帳（重い指摘に「直した・残した」が書かれていなければ FAIL）
+python scripts/review_ledger.py add section0*/quiz.csv --from .work/review/*.json
+python scripts/review_ledger.py set 12 fixed "誤答2を別の手段に替えた"
+python scripts/review_ledger.py check section0*/quiz.csv
+
 # Udemy に投入した演習テストを quiz.csv と全問照合する（出す JS をログイン済みのページで実行）
 python scripts/upload_fingerprint.py section0*/quiz.csv --print-js --quiz-ids 111,222,333
+python scripts/upload_fingerprint.py section0*/quiz.csv --print-js --quiz-ids 111,222,333 --draft   # 公開前の下書き
+
+# 下書きの全問照合 → 一致したときだけテスト名・時間を変更、講座ページの保存と更新（ページ側は udemy_publish_helper.js）
+python scripts/udemy_publish_server.py . --config .upload/publish.json
 ```
 
 CSV の読み書きは `scripts/validate_quiz_csv.py` の `read_rows` / `write_rows` を使います（`utf-8` / BOM 無し / `newline=''` / `QUOTE_MINIMAL` が保証されます）。
@@ -327,11 +358,13 @@ CSV の読み書きは `scripts/validate_quiz_csv.py` の `read_rows` / `write_r
 
 **長さバイアスはシャッフルでは消えない。** LLM は正解肢に根拠や仕組みの説明を書き込むため、正解が一貫して長くなります（実績: 45問で正解肢が2位の選択肢を平均 +29%・最大 +111% 上回っていた）。受講者が内容を読まずに「長いものを選ぶ」だけで正解できてしまう攻略可能な欠陥で、位置を変えても長さは付いてくるのでシャッフルでは解消できません。`check_option_balance.py` を**内容修正が可能なシャッフル前**の品質ゲートとして通します。
 
-判定は **margin**（正解肢が2位の選択肢をどれだけ上回るか）で行います。「最長かどうか」の二値では、長さがほぼ揃った問題の統計的な同着まで欠陥として報告してしまいます（実測: 正解長が他の 1.03 倍でも 71% が「最長」になる）。受講者が知覚できるのは差の大きさなので margin で測り、1問ごとに +20% 以内、平均で +8% 以内、超過問題の割合 15% 以内を基準にします。
+判定は **margin**（正解肢が2位の選択肢をどれだけ上回るか）で行います。「最長かどうか」の二値では、長さがほぼ揃った問題の統計的な同着まで欠陥として報告してしまいます（実測: 正解長が他の 1.03 倍でも 71% が「最長」になる）。受講者が知覚できるのは差の大きさなので margin で測り、1問ごとに「+20% 超かつ 8字以上」、平均で +8% 超、目立って長い問題の割合 15% 超を FAIL にします。
+
+**割合と字数の両方で見ます。** 製品名や短い句を並べた問題では、2〜4字の差でも割合は 20% を超えます。割合だけで落とすと、直しようのない問題で検査が通らなくなり、検査そのものが無視されます（実績: 人が読んで長さの手がかりを無くした6本が、旧基準では6本とも FAIL のままだった。受講者から「長いものを選べば当たる」と指摘された旧版は、新しい基準でも6本とも FAIL になる）。選択肢の長さの散らばり・正解肢だけが目立って短い・正解肢だけが最長の問題が 30% 超は、それだけでは正解を選べないので WARN です。
 
 **multi-select も検査します。** 旧版は `multiple-choice` 以外を丸ごとスキップしていたため、multi-select の長さバイアスが無検査で通っていました（実績: ある講座の multi-select 42問のうち14問で正解肢がすべて最長、うち4問は「長い順に2つ選ぶ」だけで当たる本物の欠陥）。multi-select は**最も短い正解肢が最も長い誤答肢をどれだけ上回るか**で測ります。
 
-**短い選択肢だけの問題は散らばりを免除します。** 用語名を裸で並べた形（本番でよくある）は散らばりが大きく出ますが、長い術語を選んでも正解にはならないので攻略可能性はありません。免除しないと悪化を招きます（実績: この停止を通すために作問エージェントが `FCN(モデル)` のような**意味のないタグで字数を稼いだ**のが20件）。代わりに**字数稼ぎタグそのものを検出**します。
+**短い選択肢だけの問題は、散らばりの WARN も出しません。** 用語名を裸で並べた形（本番でよくある）は散らばりが大きく出ますが、長い術語を選んでも正解にはならないので攻略可能性はありません。散らばりを FAIL にしていた頃は悪化を招きました（実績: この停止を通すために作問エージェントが `FCN(モデル)` のような**意味のないタグで字数を稼いだ**のが20件）。代わりに**字数稼ぎタグそのものを検出**します。
 
 **「URL は無いが出典はある」の判定を front matter から作ります。** `guide_citation` は資格ごとに表記が違う（`公式 Exam Guide（CODE）` / `JDLA 公式シラバス（…）`）ため、決め打ちの文字列で探すと別表記の資格でシラバス引用の問題が丸ごと「出典がない」と誤検出されます（実績: ある講座で約100件）。`check_sources.py` と `audit_course.py` は同じ `guide_pattern()` を使います。
 

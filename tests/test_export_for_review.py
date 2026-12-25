@@ -54,5 +54,26 @@ def test_grade_exit_code(quiz, tmp_path):
     assert main(["x", str(quiz), "--grade", str(f), "--only", "3-1"]) == 0
 
 
+def test_commonsense_counts_only_sure_and_correct(quiz, tmp_path, capsys):
+    """外れても、絞れていなくても欠陥ではない。sure で当たった問題だけが「知識が無くても選べる」。"""
+    f = tmp_path / "cs.json"
+
+    def run(a, b, *extra):
+        f.write_text(json.dumps([dict(a, id="3-1"), dict(b, id="3-2")]), encoding="utf-8")
+        return main(["x", str(quiz), "--commonsense", str(f), *extra])
+
+    hit = {"answer": [2], "strength": "sure", "how": "echo", "why": "言い換え"}
+    assert run(hit, {"answer": [1, 2], "strength": "sure"}) == 0          # 1/2 は目安ちょうど
+    out = capsys.readouterr().out
+    assert "1/2 問" in out and "3-1 [echo] 言い換え" in out and "- 3-2" not in out
+    assert run(hit, {"answer": [1, 3], "strength": "lean"}) == 0
+    capsys.readouterr()
+    assert run(hit, {"answer": [1, 3], "strength": "sure"}) == 0           # 超えても落とさず、人が決める
+    assert capsys.readouterr().out.startswith("WARN section3")
+    assert run(hit, {"answer": [1, 3], "strength": "sure"}, "--sure-limit", "1") == 0
+    assert capsys.readouterr().out.startswith("OK section3")
+    assert run(hit, {"answer": [1, 3]}) == 1                               # strength の書き漏れ
+
+
 def test_duplicate_section_numbers_stop(quiz, tmp_path):
     assert main(["x", str(quiz), str(quiz), "--out", str(tmp_path / "o")]) == 2

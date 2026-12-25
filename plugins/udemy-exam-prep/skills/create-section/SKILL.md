@@ -515,6 +515,10 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/check_option_balance.py" <folder>/quiz.csv
 シャッフルしても長さは付いてくるので、シャッフルでは解消できない。FAIL したら
 **不正解肢に具体的な実装内容を書き込んで長さを揃える**か、**根拠の説明を `Explanation` 側へ移す**。
 
+FAIL は「長さだけで正解を選べる」もの（2位より +20% 超かつ 8字以上長い・平均・割合・`multi-select` の全部最長）。
+散らばり・正解肢だけが短い・正解肢だけが最長の割合は WARN で、パイプラインは止まらない。**WARN は読んで決め、
+消すために選択肢へ余計な語を足さない**（製品名を並べた問題では差が出るのが自然）。
+
 次に [[exam-validator]] を起動する。入力: 対象セクション番号 / `quiz.csv` / `sections.md` / `question-bank.md` / `removed-questions.md`。
 
 exam-validator は以下を検証する。
@@ -587,7 +591,7 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/shuffle_options.py" <folder>/quiz.csv
 - 期待票数は「その位置を実際に提供した問題」からのみ積む厳密モデル。4択中心に5/6択が混在しても位置5・6が誤検知にならない
 - `WARN:` が1件も出なければ合格
 
-`<folder>/sources.md` は生成する（手書きしない）。`quiz.csv` と `_parts/bank-rows.md` から
+`<folder>/sources.md` は生成する（手書きしない）。`quiz.csv` と `_parts/bank-rows.md`（無い本では `question-bank.md`）から
 出典一覧と問題ごとの対応表を作る。ホストの表示名と Exam Guide 出典の表記は front matter の
 `source_titles` / `guide_citation` から読む。
 
@@ -647,7 +651,15 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/export_for_review.py" <folder>/quiz.csv --
 
 1. [[blind-solver]] に `-questions.txt` を渡して解かせ、`--grade <結果の JSON>` で正解と突き合わせる
 2. [[premise-reviewer]] に `-questions.txt` と `-answers.txt` を渡し、受講者の目で前提を点検させる（1 と並列でよい）
-3. 不一致・重い指摘・前提の high / mid を直す。直した問題は `--only` で書き出して、別のエージェントにもう一度解かせる
+   - 同時に [[commonsense-solver]] にも `-questions.txt` だけを渡し、製品の知識なしで解かせる。`--commonsense <結果の JSON>` で
+     「知識が無くても選べる問題」（sure で当たった問題）を数え、本の半分を超えていたら（WARN）直す。直して解かせ直すのは1回までで、残りは件数を報告する（直し方と止めどころは [[handle-student-feedback]] 4.65）
+3. **指摘を台帳に集め**、不一致・重い指摘・前提の high / mid を1件ずつ「直した（fixed）」か「残した（kept）」にする（理由は必須）。
+   直した問題は `--only` で書き出して、別のエージェントにもう一度解かせ、新しい結果も `add` する
+   ```bash
+   python "${CLAUDE_PLUGIN_ROOT}/scripts/review_ledger.py" add <folder>/quiz.csv --from .work/review/<結果>.json
+   python "${CLAUDE_PLUGIN_ROOT}/scripts/review_ledger.py" set <番号> fixed "<何を変えたか>"
+   python "${CLAUDE_PLUGIN_ROOT}/scripts/review_ledger.py" check <folder>/quiz.csv     # R3 の前に OK にする
+   ```
 4. 直したら Step 5 の検査を通し直す。**ここでの手直しは `quiz.csv` に入るので、原本から再シャッフルしない**（混ぜ直すなら `--adopt`）
 
 止めどころ、答えの漏れの確かめ方、前提を足したあとの解き直しは [[handle-student-feedback]] 手順4.5〜4.7。
@@ -699,7 +711,9 @@ section{N} の問題集生成パイプラインが完了しました。
 
 【別のエージェントによる点検】
 - 解き直し: 不一致 a件 → 直した b問 / 残した軽い指摘 c件
+- 台帳: （review_ledger.py check の出力をそのまま貼る。残した重い指摘は理由つきで）
 - 前提の点検: high d件・mid e件 → 直した f問
+- 常識だけで解く点検: 知識が無くても選べる g問 → 直した h問 / 残り i問
 
 【サンプル抜き打ち（3問）】
 （ランダムに3問の全文）
