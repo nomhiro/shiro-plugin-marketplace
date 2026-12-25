@@ -305,6 +305,11 @@ python scripts/find_in_books.py Actor-Critic --answers-only
 # ユーザー指定の必須収録が実際に入っているか（screening）
 python scripts/check_must_include.py research/must-include.md
 
+# 点検の指摘の台帳（重い指摘に「直した・残した」が書かれていなければ FAIL）
+python scripts/review_ledger.py add section0*/quiz.csv --from .work/review/*.json
+python scripts/review_ledger.py set 12 fixed "誤答2を別の手段に替えた"
+python scripts/review_ledger.py check section0*/quiz.csv
+
 # Udemy に投入した演習テストを quiz.csv と全問照合する（出す JS をログイン済みのページで実行）
 python scripts/upload_fingerprint.py section0*/quiz.csv --print-js --quiz-ids 111,222,333
 python scripts/upload_fingerprint.py section0*/quiz.csv --print-js --quiz-ids 111,222,333 --draft   # 公開前の下書き
