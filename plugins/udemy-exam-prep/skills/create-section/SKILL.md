@@ -515,6 +515,10 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/check_option_balance.py" <folder>/quiz.csv
 シャッフルしても長さは付いてくるので、シャッフルでは解消できない。FAIL したら
 **不正解肢に具体的な実装内容を書き込んで長さを揃える**か、**根拠の説明を `Explanation` 側へ移す**。
 
+FAIL は「長さだけで正解を選べる」もの（2位より +20% 超かつ 8字以上長い・平均・割合・`multi-select` の全部最長）。
+散らばり・正解肢だけが短い・正解肢だけが最長の割合は WARN で、パイプラインは止まらない。**WARN は読んで決め、
+消すために選択肢へ余計な語を足さない**（製品名を並べた問題では差が出るのが自然）。
+
 次に [[exam-validator]] を起動する。入力: 対象セクション番号 / `quiz.csv` / `sections.md` / `question-bank.md` / `removed-questions.md`。
 
 exam-validator は以下を検証する。

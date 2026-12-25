@@ -1,4 +1,4 @@
-from scripts.check_option_balance import analyze, option_lengths, problems
+from scripts.check_option_balance import analyze, main, option_lengths, problems, warnings
 from scripts.validate_quiz_csv import HEADER, write_rows
 
 
@@ -66,16 +66,55 @@ def test_detects_systematically_long_answers(tmp_path):
     assert result["mean_margin"] > 0.50
     errs = problems(result)
     assert any("margin の平均" in e for e in errs)
-    assert any("超の問題が" in e for e in errs)
+    assert any("目立って長い問題が" in e for e in errs)
 
 
-def test_detects_per_question_spread_even_when_margin_is_fine(tmp_path):
-    """正解が最長でなくても、選択肢の長さが極端に散らばっていれば報告する。"""
+def test_spread_is_only_a_warning(tmp_path, capsys):
+    """散らばりだけでは正解を選べないので WARN。終了コードは 0（後続の工程を止めない）。"""
     rows = [row([100, 100, 100, 100], c) for c in (1, 2, 3, 4)] * 3
     rows[0] = row([300, 100, 100, 100], 2)   # 正解は2位以下だが散らばりが大きい
-    result = analyze(build(tmp_path, rows))
+    p = build(tmp_path, rows)
+    result = analyze(p)
     assert result["per_question"][0]["margin"] < 0
-    assert any("Q1" in e and "散らばり" in e for e in problems(result))
+    assert problems(result) == []
+    assert any("Q1" in w and "散らばり" in w for w in warnings(result))
+    assert main(["x", str(p)]) == 0
+    assert "WARN" in capsys.readouterr().out
+
+
+def test_a_large_ratio_with_a_small_gap_is_not_a_defect(tmp_path):
+    """製品名のような短い選択肢では、数字の差でも割合が大きく出る。字数の差で見る。"""
+    rows = [row([20, 20, 20, 20], c) for c in (1, 2, 3, 4)] * 3
+    rows[0] = row([27, 20, 20, 20], 1)       # +35% だが7字差
+    assert problems(analyze(build(tmp_path, rows))) == []
+    rows[0] = row([28, 20, 20, 20], 1)       # 8字差で FAIL
+    errs = problems(analyze(build(tmp_path, rows)))
+    assert len(errs) == 1 and "Q1" in errs[0]
+
+
+def test_a_large_gap_with_a_small_ratio_is_not_a_defect(tmp_path):
+    rows = [row([110, 100, 100, 100], 1)] + [row([100] * 4, 2) for _ in range(11)]
+    assert problems(analyze(build(tmp_path, rows))) == []
+
+
+def test_small_gaps_still_fail_when_systematic(tmp_path):
+    """1問ごとには見逃す差でも、全問で続けば平均の判定で落ちる。"""
+    rows = [row([25, 20, 20, 20], 1) for _ in range(12)]
+    assert any("margin の平均" in e for e in problems(analyze(build(tmp_path, rows))))
+
+
+def test_warns_when_only_the_answer_is_short(tmp_path):
+    rows = [row([100] * 4, c) for c in (1, 2, 3, 4)] * 3
+    rows[2] = row([60, 100, 100, 100], 1)
+    result = analyze(build(tmp_path, rows))
+    assert problems(result) == []
+    assert any("目立って短い" in w and "Q3" in w for w in warnings(result))
+
+
+def test_warns_when_the_answer_is_the_sole_longest_too_often(tmp_path):
+    rows = [row([102, 100, 100, 100], 1)] * 4 + [row([100] * 4, 2)] * 6
+    assert any("だけが最長" in w for w in warnings(analyze(build(tmp_path, rows))))
+    assert not any("だけが最長" in w for w in warnings(analyze(build(tmp_path, rows[1:]))))   # 9問では判定しない
 
 
 # --- 通すべきもの ------------------------------------------------------------
@@ -98,7 +137,7 @@ def test_a_few_long_answers_are_tolerated(tmp_path):
     errs = problems(result)
     assert any("Q1" in e for e in errs)
     assert not any("margin の平均" in e for e in errs)
-    assert not any("超の問題が" in e for e in errs)
+    assert not any("目立って長い問題が" in e for e in errs)
 
 
 def test_multi_select_is_ignored(tmp_path):

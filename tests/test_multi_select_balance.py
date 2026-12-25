@@ -5,7 +5,7 @@
 正解肢がすべて最長、うち4問は「長い順に2つ選ぶ」で当たる本物の欠陥）。
 """
 from scripts.check_option_balance import (
-    analyze, analyze_multi_select, multi_select_problems, padding_tags, problems,
+    analyze, analyze_multi_select, multi_select_problems, padding_tags, warnings,
 )
 from scripts.validate_quiz_csv import HEADER, write_rows
 
@@ -89,7 +89,7 @@ def test_short_options_are_exempt_from_spread_in_multiple_choice(tmp_path):
     rows = [row([16, 8, 12, 6], c, qt="multiple-choice") for c in (1, 2, 3, 4)] * 3
     result = analyze(build(tmp_path, rows))
     assert result["per_question"][0]["spread"] > 0.30
-    assert not any("散らばり" in e for e in problems(result))
+    assert not any("散らばり" in w for w in warnings(result))
 
 
 # --- 字数稼ぎタグ ----------------------------------------------------------
