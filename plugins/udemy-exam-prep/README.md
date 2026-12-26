@@ -42,9 +42,9 @@ Phase 1b   /udemy-exam-prep:create-section N   （1 〜 mock_exams を順に）
                製品の知識なしで選べる問題を探す（commonsense-solver）
              ★ R3: セクション全体レビュー ★
              ↓
-Phase 1c   /udemy-exam-prep:review-section <N|all>   （任意・強く推奨）
-             → 全問・全カラムを1問ずつ精読（製品名の和訳・翻訳調・表記ゆれ・出典と正答の食い違い）
-             → 統一表記シートで一括修正 → check_invariants.py で不変条件を検査
+Phase 1c   /udemy-exam-prep:review-section <N|all>   （新作・作り直しでは必須）
+             → 全問・全カラムを1問ずつ精読（製品名の和訳・翻訳調・表記ゆれ・解説の事実）
+             → 統一表記シートで一括修正 → check_invariants.py で不変条件を検査 → 言い換えた文を別の担当が読み直す
              → 長さバイアス・講座全体の監査をかけ直し、.reviewed の印を置く
                （以後 merge_parts / finalize_section は --force でも上書きしない）
              ↓

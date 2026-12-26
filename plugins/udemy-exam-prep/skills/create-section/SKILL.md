@@ -748,11 +748,12 @@ section{N} の問題集生成パイプラインが完了しました。
 - 出力ファイル
 - 次ステップ: 他の模試も作成するか / 精読レビュー（[[review-section]]）に進むか / Udemy アップロードに進むか
 
-### Step 12（任意）: 精読レビュー → 不変条件の検査
+### Step 12: 精読レビュー → 不変条件の検査（新作・作り直しでは必須）
 
 R3 承認後・アップロード前に、全問を1問ずつ読む精読レビューを行う（`/udemy-exam-prep:review-section <N|all>`）。
 **機械検査をすべて通った講座でも、製品名の和訳・直訳調の日本語・別製品の出典は残る**
-（実績: 全検査 OK の6本300問を精読して約400件見つかった）。出題言語と出典の言語が違う講座では実施を推奨する。
+（実績: 全検査 OK の6本300問を精読して約400件見つかった）。**全問を新しく作った講座・本ごとに作り直した改訂では、
+公開の了承を取る前に必ず行う。** 解説の事実（言い過ぎ・条件の不足・製品の今の動きとの食い違い）は、ここでしか確かめない。
 
 精読の指摘で `quiz.csv` を直したら、修正前（git HEAD または修正前のコピー）と比べて
 正解・配分・選択肢数・出典・正誤印が動いていないことを検査する。
@@ -762,7 +763,7 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/check_invariants.py" <folder>/quiz.csv --s
 python "${CLAUDE_PLUGIN_ROOT}/scripts/check_invariants.py" <folder>/quiz.csv --base <修正前のコピー>   # git 管理外
 ```
 
-手順の詳細（精読エージェントへの指示テンプレート・A/B/C 分類・統一表記シート・要確認の扱い）は [[review-section]]。
+手順の詳細（精読エージェントへの指示テンプレート・A〜D 分類・言い換えた文の読み直し・統一表記シート・要確認の扱い）は [[review-section]]。
 
 ## 引数
 
@@ -792,6 +793,6 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/check_invariants.py" <folder>/quiz.csv --b
 - 調査エージェント: [[doc-researcher]]
 - 起草エージェント: [[question-author]]（解説スタイル内包）
 - 検証エージェント: [[exam-validator]]
-- 精読レビュー（R3 後の任意工程）: [[review-section]]
+- 精読レビュー（R3 後。新作・作り直しでは必須）: [[review-section]]
 - [[quiz-csv-format]] — CSV 規約
 - [[research-cert-docs]] — 調査レシピ
