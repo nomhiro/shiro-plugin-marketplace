@@ -696,3 +696,72 @@ def test_slide_template_palette_has_every_key_slide_kit_reads():
     import slide_kit
     frame = Path(__file__).resolve().parents[1] / "plugins" / "udemy-video-course" / "templates" / "slide-unit" / "frame.md"
     assert set(slide_kit.load_palette(frame)) == set(slide_kit._FRAME_KEYS)
+
+
+# ---------------------------------------------------------------- retime（声を替えたとき）
+def test_retime_keeps_the_old_words_and_takes_the_new_times():
+    from retime import transfer
+    old = [("手順", 1.0, 1.5), ("4", 1.5, 1.7), ("で", 1.7, 1.8), ("ウェア", 2.0, 2.6), ("句", 2.6, 2.8), ("です", 3.0, 3.4)]
+    new = [("手順", .9, 1.2), ("4", 1.2, 1.3), ("で", 1.3, 1.4), ("where", 1.6, 2.1), ("句", 2.1, 2.3), ("です", 2.5, 2.9)]
+    rows, weak = transfer(old, new)
+    assert [r[0] for r in rows] == [o[0] for o in old]          # 綴りは前の声のまま＝ E() を書き直さない
+    assert [r[2] for r in rows] == [1.2, 1.3, 1.4, 2.1, 2.3, 2.9]
+    assert not any(weak)
+
+
+def test_retime_marks_words_inside_a_long_mismatch_and_stays_monotonic():
+    from retime import transfer
+    old = [("前", 0, 1.0), ("アップデート", 1.0, 2.0), ("リソース", 2.0, 3.0), ("後", 3.0, 4.0)]
+    new = [("前", 0, 1.0), ("x", 1.0, 1.5), ("後", 3.0, 3.8)]
+    rows, weak = transfer(old, new)
+    ends = [r[2] for r in rows]
+    assert ends == sorted(ends) and ends[0] == 1.0 and ends[-1] == 3.8
+    assert weak == [False, True, True, False]
+
+
+def test_retime_command_keeps_the_measured_table_and_refuses_an_unchanged_voice(tmp_path):
+    fence = "`" * 3
+    table = lambda e: f"# 表\n\n## Frame 1 — 3.000s\n\n{fence}\n    0.50s 〜  {e}s  手順\n    1.50s 〜  2.00s  です\n{fence}\n"
+    u = tmp_path / "videos" / "u"
+    p = u / ".hyperframes" / "frame-packets"
+    p.mkdir(parents=True)
+    (tmp_path / "course.yaml").write_text("audience: x\n", encoding="utf-8")
+    (u / "slides.py").write_text('E(1, "手順")\n', encoding="utf-8")
+    (tmp_path / "old.md").write_text(table("1.00"), encoding="utf-8")
+    (p / "_beats.md").write_text(table("1.00"), encoding="utf-8")
+    assert _run("retime.py", ["u", "--old", "old.md"], tmp_path).returncode == 2      # 新しい声で測っていない
+    (p / "_beats.md").write_text(table("1.30"), encoding="utf-8")
+    for _ in range(2):                                                                  # 2回回しても同じ
+        r = _run("retime.py", ["u", "--old", "old.md"], tmp_path)
+        assert r.returncode == 0, r.stdout + r.stderr
+        assert "1.30s  手順" in (p / "_beats.md").read_text(encoding="utf-8")
+        assert (p / "_beats.raw.md").read_text(encoding="utf-8") == table("1.30")
+
+
+def test_redo_until_passes_the_voice_file_to_tts(tmp_path, monkeypatch):
+    import subprocess
+    import redo_until
+    (tmp_path / "v.md").write_text("Voice：X\n", encoding="utf-8")
+    (tmp_path / "course.yaml").write_text("audience: x\n", encoding="utf-8")
+    (tmp_path / "videos" / "u").mkdir(parents=True)
+    monkeypatch.chdir(tmp_path)
+    calls = []
+
+    def fake(cmd, **kw):
+        calls.append([str(c) for c in cmd])
+        text = kw.get("text")
+        return subprocess.CompletedProcess(cmd, 0, "1  99%  読めた" if text else b"", "" if text else b"")
+    monkeypatch.setattr(redo_until.subprocess, "run", fake)
+    assert redo_until.main(["x", "u", "1", "--need", "読めた", "--instruction", "v.md"]) == 0
+    assert calls[0][-2:] == ["--instruction", "v.md"]
+    calls.clear()
+    assert redo_until.main(["x", "u", "1", "--need", "読めた"]) == 0
+    assert "--instruction" not in calls[0]
+    assert redo_until.main(["x", "u", "1", "--need", "読めた", "--instruction", "no.md"]) == 2
+
+
+# ---------------------------------------------------------------- make_lecture（書き出した環境の混在）
+def test_make_lecture_groups_units_by_video_header():
+    from make_lecture import mixed_headers
+    assert mixed_headers([("a", "h1"), ("b", "h1")]) == [["a", "b"]]
+    assert mixed_headers([("a", "h1"), ("b", "h2"), ("c", "h1")]) == [["a", "c"], ["b"]]

@@ -114,7 +114,7 @@ URL で直接飛ばない**。CLI で作って画面は結果を読むだけの�
 | `course_config.py` | 講座の `course.yaml` を作業ディレクトリから上へ探して読む。無ければ既定値。`python course_config.py` で中身を出す |
 | `make_unit.py`・`make_bridge.py`・`new_storyboard.py` | ユニットの入れ物・ユニット間の区切りの札・STORYBOARD の器 |
 | `tts.py`・`pad_audio.py`・`check_reading.py`・`redo_until.py` | 音声（作った直後に退避）・行頭と行末の無音・STT での照合・読めるまで作り直す |
-| `word_times.py`・`make_beats.py`・`dump_beats.py` | 語末の実測時刻（slides.py の `E(frame, "語")` が引く） |
+| `word_times.py`・`make_beats.py`・`dump_beats.py`・`retime.py` | 語末の実測時刻（slides.py の `E(frame, "語")` が引く）・声を替えたときに時刻だけを移す |
 | `slide_kit.py` | スライドの部品。タイトルの常設・動き2種類・表示の上限・はみ出しを、生成の時点で例外にする |
 | `unit_build.py`・`render_units.py`・`render_status.py` | 組んで検査（lint・check・継ぎ目・snapshot）・1本ずつのレンダリング・何が済んだかを数える |
 | `check_coverage.py`・`check_idle.py`・`check_late_reveals.py`・`check_nth.py`・`check_spacing.py`・`check_crossfade.py` | 画面の使い方・増えない時間・遅すぎる表示・同じ語の何回目・行送り・切り替えの窓 |
@@ -172,6 +172,31 @@ pip install -r scripts/requirements.txt
   API キーなどの秘密情報はリポジトリの外に置き、画面・ログ・コミットに出さない
 
 ## 変更履歴
+
+### 0.7.8
+
+AI-200 の L7-1 と第6章の制作（2026-12-07）で、手で確かめていた3点を道具にした。
+
+- `check_quiz_words.py`：考えてみようが4択（「よっつ目、」）でも選択肢を4つに切る。今までは3つ目と4つ目を1つの選択肢として数えていた。3択の出力は前と同じ。
+  小テストの `<L>_quiz.md` を渡すと、`### Q` ごとに問いと `- A.`〜`- D.` の選択肢を切って同じ検査をし、正解の位置も出す（本編が無いので ◆ は出さない）
+- `slide_table.py`：`--write` の先が無い・フォルダ・空のとき、Traceback（Windows ではフォルダを開いて PermissionError）ではなく
+  「ユニット doc が見つかりません」と出して終了コード 2 で止める。区切りの札は doc が無いので `--write` を外す。ユニットに STORYBOARD.md が無いときも 2
+- `tts.py`：作る行の台詞が前に録ったときと違えば、消えた言い方（かな・漢字・英数字の3字以上）を slides.py で探し、残っていれば行番号つきの WARN を出す（止めない）。
+  台本の「届けられなかったもの」を「失敗したもの」に直して `--only` で録り直したが、画面には前の言い方が残っていた。
+  前の台詞は audio_meta.json の `voices[].text`（今回から書く）と STORYBOARD.md の voiceover の両方（同じ行を2回録り直しても、slides.py を組み直すまでは知らせる）。
+  画面に短く書いた語（台詞「配信不能の置き場所に残っている」→ 画面「配信不能の置き場所」）も、4字以上の重なりで拾う。比べる関数は `check_phrases.py` の `reworded_warnings()`。
+  `redo_until.py` は tts.py の出力を捨てていたので、1回目の WARN の行だけ見せる
+- `check_reading.py`：行ごとの一致率・兆候・書き起こしと、wav の大きさ・更新時刻を `<ユニット>/reading_check.json` に残す（`--frame` のときは前の結果に重ねる）。
+  公開前に照合を見直したとき（AI-200、2026-12-13）、結果が残っておらず、外れた行を探すのに音声の長さから当たりを付け直した。
+  wav のほうが新しい行は、録り直したあと照合していない行として見分けられる
+- `redo_until.py --instruction <指示書>`：講座の中で声を分けているとき（AI-200 はハンズオンだけ男性の声。2026-12-27）、その声で録り直す。
+  今までは course.yaml の声でしか録り直せず、1行だけ別の声になるおそれがあった
+- `retime.py`（新規）：声を替えたあと、slides.py の `E()` を書き直さずに、前の声の語の並びへ新しい声の時刻を移す
+- `make_lecture.py`：映像のヘッダー（SPS/PPS）が違うユニットが混ざっていたら、組に分けて出して止める。手元と借りたマシンで分けて書き出すと、
+  解像度やコマ数が同じでもヘッダーが変わり、今までの検査では見つからなかった
+- `templates/udemy_replace_lectures.js`（新規）：Udemy の講義の動画を、講義を消さずにまとめて差し替えるページ内スクリプト
+- `publish-video-course`：説明文の AI の使用の開示を、定型文・合成音声・返金の案内だけにした。価格を先に決める、見返す講義を先に公開する、
+  アップロード中のタブを前面に出しておく、無料プレビューを読み返す、コース画像の作り方を足した
 
 ### 0.7.6
 

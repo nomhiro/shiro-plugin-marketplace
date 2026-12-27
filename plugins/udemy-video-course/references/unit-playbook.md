@@ -55,7 +55,7 @@ S=<course.yaml の faceless_scripts>          # 既定 ~/.claude/skills/faceless
 U=<slug>
 
 python "$P/make_unit.py" $U "<タイトル>" <doc-id>     # 新規ユニットのみ。既存は上書きしない
-python "$P/tts.py" videos/$U                         # 音声。--only N で1行だけ作り直す。作った直後に <audio_backup_dir>/<日付>/$U/after-tts/ へ自動で退避（--no-backup で止める）
+python "$P/tts.py" videos/$U                         # 音声。--only N で1行だけ作り直す。作った直後に <audio_backup_dir>/<日付>/$U/after-tts/ へ自動で退避（--no-backup で止める）。台本の言い方を直した行は、消えた言い方が slides.py に残っていれば WARN（0.7.8）
 python "$P/check_reading.py" videos/$U [--frame N]   # STT で書き起こして台本と突き合わせる。一致率・付加脱落の兆候（漢字・かなだけを比べる）
 python "$P/hira_check.py" videos/$U/assets/voice/*.wav   # 音をひらがなで書き起こす。英字・同音異読の語を含む行は必ず
 python "$P/pad_audio.py" videos/$U                   # 行頭0.6秒・行末1.2秒の無音（冪等。元の wav を pad-before/ へ自分で退避）
@@ -72,9 +72,9 @@ python "$P/check_late_reveals.py" videos/$U          # 話し終わりの着地�
 python "$P/check_nth.py" videos/$U                   # 同じ語が2回出る E() の回の一覧（★＝選んだ回）
 python "$P/check_spacing.py" videos/$U               # 積んだ文字の行送り（候補。目で見て直す）
 python "$P/check_coverage.py" videos/$U              # 占有率
-python "$P/check_quiz_words.py" videos/$U            # 考えてみようの問いの語が1つの選択肢にだけ出ないか
+python "$P/check_quiz_words.py" videos/$U            # 考えてみようの問いの語が1つの選択肢にだけ出ないか（4択も。小テストは lectures/…/<L>_quiz.md を渡す）
 python "$P/sheet.py" $U 1 4 7 ...                    # 着地の画像を並べる → videos/$U/.hyperframes/sheet.jpg を Read で見る
-python "$P/slide_table.py" videos/$U --write <ユニット doc>   # §5 を書き出す
+python "$P/slide_table.py" videos/$U --write <ユニット doc>   # §5 を書き出す（doc の無い区切りの札は --write を外す。付けると「ユニット doc が見つかりません」で 2）
 ```
 
 親が回すもの: `render_units.py <unit>`（**1本ずつ前景で**。回す前に空きメモリを見る。まとめて裏で流すとメモリ不足で止められる。止められたら `render_status.py` で数えてから報告）、`make_srt.py`（手元の確認用）、`make_lecture.py`。
@@ -93,6 +93,7 @@ python "$P/slide_table.py" videos/$U --write <ユニット doc>   # §5 を書�
 - 辞書（`tts-readings.tsv`）でも直らない語は、台本の語を替える（「止める」→「防ぐ」）。決めた読みは報告に書く（辞書は親が足す）
 - 作り直したら **pad_audio → check_clicks → make_beats → sync-durations → dump_beats** をやり直し、`slides.py` の `E()` と reveal を合わせる。音声を作り直す前に、退避があることを確かめる
 - 録り直しで語末が動く。音声が確定してから slides の `E()` を書く（段階 C の順序）
+- **声を替えるとき**は、前の `_beats.md` を退避 → 指示書を分けて `tts.py <unit> --instruction <指示書>` → pad_audio → make_beats → `retime.py <unit> --old <前の _beats.md>` → unit_build。`E()` は書き直さない。録り直しは `redo_until.py --instruction` を付ける
 
 ## slides.py の書き方
 - `render_pages(UNIT, D, PAGES, out)`。`PAGES = [(ページのタイトル, 解説文 or None, [(フレーム番号, id, 描く関数), ...]), ...]`。同じページの後のフレームは前の図が残る。実践の本体は `compact=True`（`slide-format.md` §9）

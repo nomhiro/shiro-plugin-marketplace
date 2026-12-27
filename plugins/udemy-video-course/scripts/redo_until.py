@@ -9,6 +9,8 @@
 
 --need: STT の書き起こしに**全部入っている**こと（小文字化・空白除去で比べる。例: auc,過学習）
 --ban : 入っていてはいけない語（誤読の綴り。例: 英雄,競売）
+--instruction: 話者の指示書（tts.py にそのまま渡す）。講座の中で声を分けているユニット（ハンズオンだけ男性の声など）では**必ず付ける**。
+               付けないと course.yaml の声で録り直され、1行だけ別の声になる
 tts.py は `--only <frame>` で呼ぶ（他の行は据え置き）。check_reading.py は `--frame` で1行だけ見る。
 最大 --max 回で諦めて、最後の版を残し、終了コード 2（耳で確かめる語として報告する）。
 作り直したあとの pad_audio・check_clicks・make_beats・sync-durations・dump_beats は手でやる。
@@ -36,7 +38,12 @@ def main(argv):
     ap.add_argument("--ban", default="")
     ap.add_argument("--max", type=int, default=6)
     ap.add_argument("--hira", default="", help="正しい読み,疑う読み…（ひらがな。hira_narrow.py で数える）")
+    ap.add_argument("--instruction", default="", help="話者の指示書（既定: course.yaml の tts.instruction）")
     a = ap.parse_args(argv[1:])
+    if a.instruction and not Path(a.instruction).is_file():
+        print(f"指示書がありません: {a.instruction}", file=sys.stderr)
+        return 2
+    voice = ["--instruction", a.instruction] if a.instruction else []
     need = [norm(x) for x in a.need.split(",") if x]
     ban = [norm(x) for x in a.ban.split(",") if x]
     env = {"PYTHONIOENCODING": "utf-8"}
@@ -51,8 +58,12 @@ def main(argv):
         print("--need・--ban・--hira のどれかを指定する", file=sys.stderr)
         return 2
     for i in range(1, a.max + 1):
-        subprocess.run([sys.executable, str(HERE / "tts.py"), proj, "--only", str(a.frame)],
-                       capture_output=True, env=env)
+        r = subprocess.run([sys.executable, str(HERE / "tts.py"), proj, "--only", str(a.frame), *voice],
+                           capture_output=True, env=env)
+        if i == 1:   # tts.py の WARN（読みの辞書に当たらない az・slides.py に残る消した言い方。0.7.8）は出力を捨てずに見せる
+            for l in r.stdout.decode("utf-8", "replace").splitlines():
+                if l.startswith("WARN"):
+                    print(l)
         out = subprocess.run([sys.executable, str(HERE / "check_reading.py"), proj, "--frame", str(a.frame)],
                              capture_output=True, text=True, encoding="utf-8", env=env).stdout
         line = next((l for l in out.splitlines() if re.match(rf"\s*{a.frame}\s", l)), "")

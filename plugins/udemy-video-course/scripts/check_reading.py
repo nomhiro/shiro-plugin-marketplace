@@ -53,6 +53,8 @@ Gemini-TTS は漢字をそのまま読むが、**読めていることの確認�
 from __future__ import annotations
 
 import argparse
+import time
+import json
 import difflib
 import re
 import sys
@@ -148,6 +150,31 @@ def transcribe(client, speech, wav: bytes) -> str:
     return "".join(r.alternatives[0].transcript for r in resp.results)
 
 
+RESULTS_NAME = "reading_check.json"
+
+
+def save_results(project: Path, records: dict[str, dict]) -> None:
+    """行ごとの一致率・兆候・書き起こしを <ユニット>/reading_check.json に残す（0.7.8）。
+
+    あとで照合を見直すとき（公開前の点検など）、STT を呼び直さずに一致率の低い行を拾える。
+    `--frame` で一部の行だけ回したときは、前の結果に重ねて書く。wav の大きさと更新時刻も残すので、
+    録り直したあと照合していない行（wav のほうが新しい）を見分けられる。
+    """
+    if not records:
+        return
+    out = project / RESULTS_NAME
+    old: dict[str, dict] = {}
+    if out.is_file():
+        try:
+            old = json.loads(out.read_text(encoding="utf-8")).get("frames", {})
+        except (ValueError, AttributeError):
+            old = {}
+    old.update(records)
+    data = {"tool": "check_reading.py", "frames": dict(sorted(old.items(), key=lambda kv: int(kv[0])))}
+    out.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
+    print(f"結果: {out}（{len(records)} 行を書いた）")
+
+
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description="生成音声の読みを台本と突き合わせる")
     ap.add_argument("project", help="Hyperframes プロジェクトのディレクトリ")
@@ -177,6 +204,7 @@ def main(argv: list[str]) -> int:
 
     low: list[tuple[int, float, str, str]] = []
     sus: list[tuple[int, list[str]]] = []
+    records: dict[str, dict] = {}
     print(f"{'frame':<7}{'一致率':<9}書き起こし")
     for f in frames:
         wav = project / f"assets/voice/{f:02d}.wav"
@@ -192,6 +220,14 @@ def main(argv: list[str]) -> int:
         flags = suspicious(ref, hyp)
         if flags:
             sus.append((f, flags))
+        st = wav.stat()
+        records[str(f)] = {
+            "ratio": round(ratio, 4), "flags": flags, "hyp": hyp,
+            "wav_size": st.st_size, "wav_mtime": round(st.st_mtime, 1),
+            "checked_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
+        }
+
+    save_results(project, records)
 
     if sus:
         print("\n=== 付加・脱落の兆候（一致率とは別の判定。書き起こしを読んで判断すること）===")
