@@ -114,7 +114,7 @@ URL で直接飛ばない**。CLI で作って画面は結果を読むだけの�
 | `course_config.py` | 講座の `course.yaml` を作業ディレクトリから上へ探して読む。無ければ既定値。`python course_config.py` で中身を出す |
 | `make_unit.py`・`make_bridge.py`・`new_storyboard.py` | ユニットの入れ物・ユニット間の区切りの札・STORYBOARD の器 |
 | `tts.py`・`pad_audio.py`・`check_reading.py`・`redo_until.py` | 音声（作った直後に退避）・行頭と行末の無音・STT での照合・読めるまで作り直す |
-| `word_times.py`・`make_beats.py`・`dump_beats.py` | 語末の実測時刻（slides.py の `E(frame, "語")` が引く） |
+| `word_times.py`・`make_beats.py`・`dump_beats.py`・`retime.py` | 語末の実測時刻（slides.py の `E(frame, "語")` が引く）・声を替えたときに時刻だけを移す |
 | `slide_kit.py` | スライドの部品。タイトルの常設・動き2種類・表示の上限・はみ出しを、生成の時点で例外にする |
 | `unit_build.py`・`render_units.py`・`render_status.py` | 組んで検査（lint・check・継ぎ目・snapshot）・1本ずつのレンダリング・何が済んだかを数える |
 | `check_coverage.py`・`check_idle.py`・`check_late_reveals.py`・`check_nth.py`・`check_spacing.py`・`check_crossfade.py` | 画面の使い方・増えない時間・遅すぎる表示・同じ語の何回目・行送り・切り替えの窓 |
@@ -189,6 +189,9 @@ AI-200 の L7-1 と第6章の制作（2026-12-07）で、手で確かめてい�
 - `check_reading.py`：行ごとの一致率・兆候・書き起こしと、wav の大きさ・更新時刻を `<ユニット>/reading_check.json` に残す（`--frame` のときは前の結果に重ねる）。
   公開前に照合を見直したとき（AI-200、2026-12-13）、結果が残っておらず、外れた行を探すのに音声の長さから当たりを付け直した。
   wav のほうが新しい行は、録り直したあと照合していない行として見分けられる
+- `redo_until.py --instruction <指示書>`：講座の中で声を分けているとき（AI-200 はハンズオンだけ男性の声。2026-12-27）、その声で録り直す。
+  今までは course.yaml の声でしか録り直せず、1行だけ別の声になるおそれがあった
+- `retime.py`（新規）：声を替えたあと、slides.py の `E()` を書き直さずに、前の声の語の並びへ新しい声の時刻を移す
 
 ### 0.7.6
 

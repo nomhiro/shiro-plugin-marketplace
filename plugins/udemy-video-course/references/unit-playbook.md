@@ -93,6 +93,7 @@ python "$P/slide_table.py" videos/$U --write <ユニット doc>   # §5 を書�
 - 辞書（`tts-readings.tsv`）でも直らない語は、台本の語を替える（「止める」→「防ぐ」）。決めた読みは報告に書く（辞書は親が足す）
 - 作り直したら **pad_audio → check_clicks → make_beats → sync-durations → dump_beats** をやり直し、`slides.py` の `E()` と reveal を合わせる。音声を作り直す前に、退避があることを確かめる
 - 録り直しで語末が動く。音声が確定してから slides の `E()` を書く（段階 C の順序）
+- **声を替えるとき**は、前の `_beats.md` を退避 → 指示書を分けて `tts.py <unit> --instruction <指示書>` → pad_audio → make_beats → `retime.py <unit> --old <前の _beats.md>` → unit_build。`E()` は書き直さない。録り直しは `redo_until.py --instruction` を付ける
 
 ## slides.py の書き方
 - `render_pages(UNIT, D, PAGES, out)`。`PAGES = [(ページのタイトル, 解説文 or None, [(フレーム番号, id, 描く関数), ...]), ...]`。同じページの後のフレームは前の図が残る。実践の本体は `compact=True`（`slide-format.md` §9）
