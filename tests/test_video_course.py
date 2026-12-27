@@ -69,7 +69,7 @@ def md_files():
 def test_marketplace_lists_all_plugins():
     m = _load(REPO / ".claude-plugin" / "marketplace.json")
     names = [p["name"] for p in m["plugins"]]
-    assert names == ["udemy-exam-prep", "udemy-video-course", "stop-ai-slop-jp"]
+    assert names == ["udemy-exam-prep", "udemy-video-course", "stop-ai-slop-jp", "azure-burst"]
 
 
 def test_plugin_entry_and_manifest_agree():
