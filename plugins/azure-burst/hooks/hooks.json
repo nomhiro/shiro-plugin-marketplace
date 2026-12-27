@@ -1,0 +1,16 @@
+{
+  "description": "セッションの始めに、重い処理は自分で判断して Azure に移せることを伝える",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"${CLAUDE_PLUGIN_ROOT}/scripts/burst.py\" hint",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
