@@ -758,3 +758,10 @@ def test_redo_until_passes_the_voice_file_to_tts(tmp_path, monkeypatch):
     assert redo_until.main(["x", "u", "1", "--need", "読めた"]) == 0
     assert "--instruction" not in calls[0]
     assert redo_until.main(["x", "u", "1", "--need", "読めた", "--instruction", "no.md"]) == 2
+
+
+# ---------------------------------------------------------------- make_lecture（書き出した環境の混在）
+def test_make_lecture_groups_units_by_video_header():
+    from make_lecture import mixed_headers
+    assert mixed_headers([("a", "h1"), ("b", "h1")]) == [["a", "b"]]
+    assert mixed_headers([("a", "h1"), ("b", "h2"), ("c", "h1")]) == [["a", "c"], ["b"]]

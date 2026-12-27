@@ -10,6 +10,8 @@
 - 各プロジェクトの `renders/video.mp4` を **ffmpeg の concat（再エンコードなし）** でつなぐ。
   Hyperframes の出力は同じ設定（H.264 / 30fps / 1920×1080 / AAC 48kHz）なので `-c copy` で足りる。
   **設定が食い違うと `-c copy` は壊れた動画を作る**ので、**連結の前に ffprobe で全本の設定を突き合わせ、違えば止める**。
+- H.264 のヘッダー（SPS/PPS）も突き合わせる。手元（Windows）と借りたマシン（Linux）では、解像度やコマ数が同じでも
+  ffmpeg の版の違いでヘッダーが変わる。連結後のファイルが持つヘッダーは1つなので、1本の講義の中では混ぜない。
 - 各プロジェクトの `subtitles.ja.srt` を、**それまでの動画の長さ（実測）ぶんだけ後ろへずらして**1本にする
   （各 srt はプロジェクト先頭が 0 秒なので、累積オフセットが要る）。
 - **つなぎ目に「間」を足さない。** 各行の行頭 0.6 秒・行末 1.2 秒の無音（`pad_audio.py`）が、すでに間になっている。
@@ -39,10 +41,10 @@ COURSE = course_config.load()
 
 
 def probe(mp4: Path) -> dict:
-    """連結の可否を決める設定と、実尺（format.duration）を返す。"""
+    """連結の可否を決める設定・映像のヘッダーのハッシュ・実尺（format.duration）を返す。"""
     out = subprocess.run(
-        ["ffprobe", "-v", "error", "-show_entries",
-         "stream=codec_type,codec_name,width,height,r_frame_rate,sample_rate,channels,pix_fmt:format=duration",
+        ["ffprobe", "-v", "error", "-show_data_hash", "md5", "-show_entries",
+         "stream=extradata_hash,codec_type,codec_name,width,height,r_frame_rate,sample_rate,channels,pix_fmt:format=duration",
          "-of", "json", str(mp4)],
         capture_output=True, text=True, check=True).stdout
     j = json.loads(out)
@@ -50,7 +52,15 @@ def probe(mp4: Path) -> dict:
     a = next((s for s in j["streams"] if s["codec_type"] == "audio"), {})
     sig = (v["codec_name"], v["width"], v["height"], v["r_frame_rate"], v.get("pix_fmt"),
            a.get("codec_name"), a.get("sample_rate"), a.get("channels"))
-    return {"sig": sig, "duration": float(j["format"]["duration"])}
+    return {"sig": sig, "header": v.get("extradata_hash", ""), "duration": float(j["format"]["duration"])}
+
+
+def mixed_headers(parts: list[tuple[str, str]]) -> list[list[str]]:
+    """(ユニット, ヘッダーのハッシュ) を、同じヘッダーのユニットごとに分ける。1組なら混ざっていない。"""
+    groups: dict[str, list[str]] = {}
+    for u, h in parts:
+        groups.setdefault(h, []).append(u)
+    return list(groups.values())
 
 
 TS = re.compile(r"(\d+):(\d+):(\d+)[,.](\d+)")
@@ -107,6 +117,12 @@ def main(argv: list[str]) -> int:
         print("FAIL: 動画の設定が食い違うので `-c copy` で連結できない（再エンコードが要る）:")
         for u, _, _, info in parts:
             print(f"  {u}: {info['sig']}")
+        return 1
+    groups = mixed_headers([(u, info["header"]) for u, _, _, info in parts])
+    if len(groups) != 1:
+        print("FAIL: 書き出した環境が混ざっている（映像のヘッダーが違う）。どれかの環境にそろえて書き出し直す:")
+        for g in groups:
+            print(f"  {', '.join(g)}")
         return 1
 
     concat = outdir / "concat.txt"
