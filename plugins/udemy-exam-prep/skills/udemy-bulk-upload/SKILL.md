@@ -537,6 +537,8 @@ await fetch(`/api-2.0/courses/${courseId}/quizzes/${quizId}/`, {
 2. カリキュラムページ（`/instructor/course/<courseId>/manage/curriculum/`）の左の「**コースを公開する**」を実マウスで押す
 3. 確認ダイアログ「このコースを公開する」が開く。中身は**コースの URL（slug）**と、価格の確認（「受講生が現在の価格（￥N）でコースに登録できるようになります」）
    - **slug は一度決めると変えられない**（「一度コースURLを設定したら変更することはできません」）。押す前に、入力欄の値を読み、
+     **了解をもらった slug と一字一句同じか**を確かめる。案の slug が使われていると、`-j` のような文字が末尾に付いた値が入っている。
+     違っていたら押さずに止め、空いている候補を見せて聞き直す（[[create-udemy-course]]「コースの URL（slug）は、案を見せる前に空きを調べる」）。
      同じシリーズの既存講座の URL とそろっているかを確かめる。既存講座の URL は
      `/api-2.0/courses/<既存の courseId>/?fields[course]=url` で読める（例: `/course/ccdv-f-claude-certified-developer-foundations/`）
    - 価格が想定どおりかも確かめる
