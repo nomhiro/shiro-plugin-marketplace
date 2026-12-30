@@ -1,0 +1,12 @@
+{
+  "takes": "<録画を置くフォルダーの絶対パス（講座リポジトリの外）>/takes",
+  "build": "<途中のファイルを置くフォルダーの絶対パス（講座リポジトリの外）>/build",
+  "units": "<講座リポジトリ>/units",
+  "profile": "<撮影専用のブラウザのプロファイル（講座リポジトリの外。サインイン情報が入る）>",
+  "rules": "<講座リポジトリ>/leak_rules.yaml",
+  "python": "python",
+  "keep": "<映してよい名前の正規表現。講座の識別子>",
+  "lists": [
+    { "host": "portal\\.example\\.com", "selector": "[role=option]", "keep": "<映してよい名前の正規表現>" }
+  ]
+}
