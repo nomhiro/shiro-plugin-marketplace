@@ -293,6 +293,28 @@ def test_failed_auto_shutdown_removes_the_machine(home, monkeypatch):
     assert gone == ["burst-t"] and not (home / "up.lock").exists()
 
 
+def test_auto_shutdown_uses_the_region_of_the_machine(home, monkeypatch):
+    """渡さないと、リソースグループの地域で作ろうとして、ほかの地域では失敗する"""
+    config(home)
+    calls = []
+
+    def az(*a, **k):
+        if a[:2] == ("vm", "auto-shutdown"):
+            calls.append(a)
+            return {"status": "Disabled"}      # 地域だけを見るので、ここで終わらせる
+        return {"registrationState": "Registered"} if a[0] == "provider" else True if a[0] == "group" else [] if a[0] == "resource" else {}
+
+    monkeypatch.setattr(burst, "az", az)
+    monkeypatch.setattr(burst, "prices", lambda *a: {"S": 10})
+    monkeypatch.setattr(burst, "month_costs", lambda c: (0, 0))
+    monkeypatch.setattr(burst, "machines", lambda c: [])
+    monkeypatch.setattr(burst, "my_ip", lambda: "203.0.113.1")
+    monkeypatch.setattr(burst, "down", lambda c, n: None)
+    monkeypatch.setattr(burst.subprocess, "run", lambda *a, **k: None)
+    burst.main(["up", "--size", "S", "--region", "japaneast", "--hours", "1", "--name", "burst-t"])
+    assert len(calls) == 1 and "-l" in calls[0] and calls[0][calls[0].index("-l") + 1] == "japaneast"
+
+
 def test_over_budget_creates_nothing(home, monkeypatch):
     config(home, monthly_limit=100)
     monkeypatch.setattr(burst, "az", lambda *a, **k: pytest.fail(f"作ろうとした {a}"))

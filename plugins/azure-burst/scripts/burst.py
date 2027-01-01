@@ -483,7 +483,7 @@ def up(c, a):
         try:
             az("vm", "create", "-g", g, "-n", n, "-l", a.region, "--size", a.size, "--image", a.image, "--admin-username", USER, "--ssh-key-values", (k.parent / (n + ".pub")).as_posix(), "--public-ip-sku", "Standard",
                "--nsg-rule", "NONE", "--storage-sku", "Premium_LRS", "--os-disk-size-gb", a.disk, "--os-disk-delete-option", "Delete", "--nic-delete-option", "Delete", "--tags", *tags)
-            s = az("vm", "auto-shutdown", "-g", g, "-n", n, "--time", end.strftime("%H%M"))
+            s = az("vm", "auto-shutdown", "-g", g, "-n", n, "-l", a.region, "--time", end.strftime("%H%M"))
             if not s or s.get("status") != "Enabled" or s["dailyRecurrence"]["time"] != end.strftime("%H%M"):
                 raise Stop("自動停止を付けられませんでした")
             az("network", "nsg", "rule", "create", "-g", g, "--nsg-name", n + "NSG", "-n", "ssh-me", "--priority", "1000", "--access", "Allow", "--protocol", "Tcp", "--direction", "Inbound", "--source-address-prefixes", ip0 + "/32", "--destination-port-ranges", "22")
