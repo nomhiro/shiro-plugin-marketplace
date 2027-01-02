@@ -12,12 +12,12 @@
   down  <名前>                          この回に作った資源だけを消し、残りがないかを確かめる
 
 守ること（コードで止める）:
-  - 今月の費用の見込みが上限を超えるなら作らない。費用を読めないときも作らない
+  - 今月の費用の見込み（実際の費用＋定常の費用の残り日数ぶん＋借りる分）が上限を超えるなら作らない。費用を読めないときも作らない
   - 作ったらすぐ自動停止を付ける。付けられなければその場で消す
   - 消すのは、この道具が印（purpose=azure-burst と run=<名前>）を付けた資源だけ。リソースグループは消さない
   - 鍵や認証情報らしいファイルは送らない
 """
-import argparse, calendar, datetime as dt, fnmatch, json, os, re, shutil, subprocess, sys, tarfile, tempfile, time, urllib.parse, urllib.request
+import argparse, calendar, datetime as dt, fnmatch, json, os, re, shutil, statistics, subprocess, sys, tarfile, tempfile, time, urllib.parse, urllib.request
 from pathlib import Path
 
 HOME = Path(os.environ.get("AZURE_BURST_HOME", Path.home() / ".claude" / "azure-burst"))
@@ -27,6 +27,8 @@ PURPOSE = "azure-burst"
 USER = "burst"
 OVERHEAD = 1.10            # ディスク・公開IP・通信のぶん
 UNBILLED_HOURS = 72        # 費用の記録は遅れて付くので、この時間内に終えた分は手元の記録でも数える
+STEADY_DAYS = 14           # ふだんの1日の費用をみる日数。1回きりの費用に引きずられないよう、中央値を使う
+NOW_DAYS = 3               # いまかかっている費用をみる日数。最近増えた分を見落とさないため
 MAX_HOURS = 20             # 自動停止は「毎日この時刻」でしか決められないので、24時間より短くする
 SECRET = ("*.pem", "*.key", "*.pfx", "*.p12", "*.kdbx", "id_rsa*", "id_ed25519*", "id_ecdsa*", ".env", ".env.*", "*.env", "credentials*", "*secret*", "*token*", ".netrc", ".npmrc", ".pypirc", "settings.local.json", "accesstokens.json", "msal_token_cache*")
 SECRET_OK = (".env.example", ".env.sample")
@@ -82,14 +84,11 @@ def az(*a, timeout=600, ok=False):
 
 
 # ---------- 費用 ----------
-def month_costs(cur):
-    """(今月, 先月) のサブスクリプション全体の費用。読めなければ Stop（わからないまま作らない）"""
+def ask_cost(start, t, dataset):
+    """費用の記録を問い合わせる。読めなければ Stop（わからないまま作らない）"""
     sub = az("account", "show")["id"]
-    t = now()
-    first = t.replace(day=1)
-    prev = (first - dt.timedelta(days=1)).replace(day=1)
-    body = {"type": "ActualCost", "timeframe": "Custom", "timePeriod": {"from": prev.strftime("%Y-%m-01T00:00:00Z"), "to": t.strftime("%Y-%m-%dT23:59:59Z")},
-            "dataset": {"granularity": "Monthly", "aggregation": {"c": {"name": "Cost", "function": "Sum"}}}}
+    body = {"type": "ActualCost", "timeframe": "Custom", "timePeriod": {"from": start.strftime("%Y-%m-%dT00:00:00Z"), "to": t.strftime("%Y-%m-%dT23:59:59Z")},
+            "dataset": {"aggregation": {"c": {"name": "Cost", "function": "Sum"}}, **dataset}}
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "q.json"
         f.write_text(json.dumps(body), encoding="utf-8")
@@ -99,8 +98,46 @@ def month_costs(cur):
                 break
             time.sleep(8 * (i + 1))      # 呼びすぎると 429 が返る
     if not r:
-        raise Stop("今月の費用を読めませんでした。わからないままでは作りません。少し待ってからやり直してください")
-    return split_months(r["properties"], cur, t)
+        raise Stop("費用の記録を読めませんでした。わからないままでは作りません。少し待ってからやり直してください")
+    if r["properties"].get("nextLink"):
+        raise Stop("費用の記録が多く、全部は読めませんでした。わからないままでは作りません")
+    return r["properties"]
+
+
+def month_costs(cur):
+    """(今月, 先月) のサブスクリプション全体の費用"""
+    t = now()
+    prev = (t.replace(day=1) - dt.timedelta(days=1)).replace(day=1)
+    return split_months(ask_cost(prev, t, {"granularity": "Monthly"}), cur, t)
+
+
+def daily_costs(cur, group):
+    """{資源: {日付: 費用}}。借りたマシンは毎日続くものではなく、別に数えるので外す"""
+    t = now()
+    p = ask_cost(t - dt.timedelta(days=STEADY_DAYS), t, {"granularity": "Daily", "grouping": [{"type": "Dimension", "name": "ResourceId"}]})
+    return split_days(p, cur, group)
+
+
+def split_days(p, cur, group):
+    col = [c["name"] for c in p["columns"]]
+    ic, id_, ir, iu = (col.index(x) for x in ("Cost", "UsageDate", "ResourceId", "Currency"))
+    out = {}
+    for x in p["rows"]:
+        if x[iu] != cur:
+            raise Stop(f"費用の通貨が {x[iu]} です。設定の currency（{cur}）と合わせてください")
+        r = str(x[ir]).lower()
+        if f"/resourcegroups/{group.lower()}/" in r + "/":
+            continue
+        d = out.setdefault(r, {})
+        d[str(x[id_])] = d.get(str(x[id_]), 0.0) + x[ic]
+    return out
+
+
+def steady(days, t):
+    """{資源: 定常的にかかる1日の費用}。この2週間のふだんの額と、直近3日の額の大きいほう。どちらも中央値なので、1日だけの費用は入らない。今日は途中なので使わない"""
+    back = [(t - dt.timedelta(days=i)).strftime("%Y%m%d") for i in range(1, STEADY_DAYS + 1)]
+    mid = lambda v, n: statistics.median(v.get(d, 0.0) for d in back[:n])
+    return {r: m for r, v in days.items() if (m := max(mid(v, STEADY_DAYS), mid(v, NOW_DAYS))) > 0}
 
 
 def split_months(p, cur, t):
@@ -117,12 +154,10 @@ def split_months(p, cur, t):
     return this, last
 
 
-def forecast(this, last, t, committed=0.0, unbilled=0.0, new=0.0):
-    """月末の見込み。ふだんの使い方が月末まで続くとみて、借りているマシンと新しいマシンのぶんを足す"""
+def forecast(this, daily, t, committed=0.0, unbilled=0.0, new=0.0):
+    """月末の見込み。今月の実際の費用に、定常の費用の残り日数ぶんと、借りているマシン、新しいマシンのぶんを足す"""
     days = calendar.monthrange(t.year, t.month)[1]
-    gone = max(1.0, t.day - 1 + t.hour / 24)
-    daily = max(this / gone, last / 30)
-    return this + daily * max(0.0, days - gone) + committed + unbilled + new
+    return this + daily * (days - (t.day - 1 + t.hour / 24)) + committed + unbilled + new
 
 
 def recent_unbilled(rows, t):
@@ -148,8 +183,9 @@ def budget(c, new=0.0):
     t = now()
     this, last = month_costs(c["currency"])
     com, unb = committed_cost(machines(c), t), recent_unbilled(ledger(), t)
-    f = forecast(this, last, t, com, unb, new)
-    return {"今月": this, "先月": last, "動いている分": com, "記録待ち": unb, "今回": new, "月末の見込み": f, "上限": c["monthly_limit"], "使ってよい線": c["monthly_limit"] * (1 - c["margin"])}
+    daily = sum(steady(daily_costs(c["currency"], c["resource_group"]), t).values())
+    f = forecast(this, daily, t, com, unb, new)
+    return {"今月": this, "先月": last, "定常の1日": daily, "動いている分": com, "記録待ち": unb, "今回": new, "月末の見込み": f, "上限": c["monthly_limit"], "使ってよい線": c["monthly_limit"] * (1 - c["margin"])}
 
 
 def guard(b):
