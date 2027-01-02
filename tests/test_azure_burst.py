@@ -40,14 +40,50 @@ def test_broken_config_is_refused(home, bad):
 
 
 def test_forecast_adds_daily_use_and_machines():
-    # 12/27 12:00 は 26.5 日が過ぎ、残り 4.5 日。1日 100 ずつ使っている
-    assert burst.forecast(2650, 0, T) == pytest.approx(3100)
-    assert burst.forecast(2650, 0, T, committed=10, unbilled=20, new=30) == pytest.approx(3160)
+    # 12/27 12:00 は残り 4.5 日。定常の費用は1日 100
+    assert burst.forecast(2650, 100, T) == pytest.approx(3100)
+    assert burst.forecast(2650, 100, T, committed=10, unbilled=20, new=30) == pytest.approx(3160)
 
 
-def test_forecast_uses_last_month_early_in_the_month():
-    t = dt.datetime(2026, 12, 1, 1, tzinfo=dt.timezone.utc)
-    assert burst.forecast(0, 30000, t) == pytest.approx(30000)
+def use(**k):
+    """n日前の費用から、日付ごとの費用を作る"""
+    return {name: {(T - dt.timedelta(days=n)).strftime("%Y%m%d"): c for n, c in v.items()} for name, v in k.items()}
+
+
+def test_money_already_spent_does_not_repeat_every_day():
+    # 月の最初の日に大きく使っても、残りの日数は掛けない
+    t = dt.datetime(2027, 1, 2, 0, tzinfo=dt.timezone.utc)
+    assert burst.forecast(8000, 750, t) == pytest.approx(8000 + 750 * 30)
+
+
+def test_steady_cost_ignores_a_single_day_but_keeps_what_runs_every_day():
+    d = use(vm={n: 400 for n in range(1, 15)}, once={1: 12000}, old={9: 5000, 10: 5000})
+    assert burst.steady(d, T) == {"vm": 400}
+
+
+def test_steady_cost_follows_a_recent_rise_and_ignores_today():
+    d = use(new={0: 9, 1: 300, 2: 300}, up={n: 900 if n <= 3 else 100 for n in range(1, 15)}, today={0: 700})
+    assert burst.steady(d, T) == {"new": 300, "up": 900}
+
+
+def test_days_are_split_by_resource_without_the_rented_machines():
+    p = {"columns": [{"name": "Cost"}, {"name": "UsageDate"}, {"name": "ResourceId"}, {"name": "Currency"}],
+         "rows": [[5, 20261226, "/subscriptions/x/resourceGroups/A/vm", "JPY"], [2, 20261226, "/subscriptions/x/resourcegroups/a/vm", "JPY"],
+                  [99, 20261226, "/subscriptions/x/resourceGroups/RG/burst-t", "JPY"], [3, 20261226, "/subscriptions/x/resourceGroups/rg2/vm", "JPY"]]}
+    assert burst.split_days(p, "JPY", "rg") == {"/subscriptions/x/resourcegroups/a/vm": {"20261226": 7}, "/subscriptions/x/resourcegroups/rg2/vm": {"20261226": 3}}
+    with pytest.raises(burst.Stop, match="通貨"):
+        burst.split_days(p, "USD", "rg")
+
+
+def test_steady_cost_can_stop_a_new_machine(home, monkeypatch):
+    config(home, monthly_limit=1000)
+    monkeypatch.setattr(burst, "month_costs", lambda c: (100, 0))
+    monkeypatch.setattr(burst, "machines", lambda c: [])
+    monkeypatch.setattr(burst, "daily_costs", lambda c, g: use(vm={n: 200 for n in range(1, 15)}))
+    b = burst.budget(burst.load_config())
+    assert b["定常の1日"] == 200 and b["月末の見込み"] == pytest.approx(1000)
+    with pytest.raises(burst.Stop, match="作りません"):
+        burst.guard(b)
 
 
 def test_guard_stops_at_the_line_below_the_limit():
@@ -72,6 +108,14 @@ def test_unreadable_cost_stops(monkeypatch):
     monkeypatch.setattr(burst.time, "sleep", lambda s: None)
     with pytest.raises(burst.Stop, match="読めませんでした"):
         burst.month_costs("JPY")
+    with pytest.raises(burst.Stop, match="読めませんでした"):
+        burst.daily_costs("JPY", "rg")
+
+
+def test_partly_read_cost_stops(monkeypatch):
+    monkeypatch.setattr(burst, "az", lambda *a, **k: {"id": "x"} if a[0] == "account" else {"properties": {"nextLink": "x", "columns": [], "rows": []}})
+    with pytest.raises(burst.Stop, match="全部は読めません"):
+        burst.daily_costs("JPY", "rg")
 
 
 def test_months_are_split_and_currency_is_checked():
@@ -140,6 +184,7 @@ def test_unreadable_machine_list_is_not_zero_machines(home, monkeypatch):
 
     monkeypatch.setattr(burst, "az", az)
     monkeypatch.setattr(burst, "month_costs", lambda c: (0, 0))
+    monkeypatch.setattr(burst, "daily_costs", lambda c, g: {})
     with pytest.raises(burst.Stop):
         burst.budget(burst.load_config())
 
@@ -285,6 +330,7 @@ def test_failed_auto_shutdown_removes_the_machine(home, monkeypatch):
     monkeypatch.setattr(burst, "az", az)
     monkeypatch.setattr(burst, "prices", lambda *a: {"S": 10})
     monkeypatch.setattr(burst, "month_costs", lambda c: (0, 0))
+    monkeypatch.setattr(burst, "daily_costs", lambda c, g: {})
     monkeypatch.setattr(burst, "machines", lambda c: [])
     monkeypatch.setattr(burst, "my_ip", lambda: "203.0.113.1")
     monkeypatch.setattr(burst, "down", lambda c, n: gone.append(n))
@@ -307,6 +353,7 @@ def test_auto_shutdown_uses_the_region_of_the_machine(home, monkeypatch):
     monkeypatch.setattr(burst, "az", az)
     monkeypatch.setattr(burst, "prices", lambda *a: {"S": 10})
     monkeypatch.setattr(burst, "month_costs", lambda c: (0, 0))
+    monkeypatch.setattr(burst, "daily_costs", lambda c, g: {})
     monkeypatch.setattr(burst, "machines", lambda c: [])
     monkeypatch.setattr(burst, "my_ip", lambda: "203.0.113.1")
     monkeypatch.setattr(burst, "down", lambda c, n: None)
@@ -320,6 +367,7 @@ def test_over_budget_creates_nothing(home, monkeypatch):
     monkeypatch.setattr(burst, "az", lambda *a, **k: pytest.fail(f"作ろうとした {a}"))
     monkeypatch.setattr(burst, "prices", lambda *a: {"S": 1000})
     monkeypatch.setattr(burst, "month_costs", lambda c: (0, 0))
+    monkeypatch.setattr(burst, "daily_costs", lambda c, g: {})
     monkeypatch.setattr(burst, "machines", lambda c: [])
     assert burst.main(["up", "--size", "S", "--region", "r", "--hours", "1", "--name", "burst-t"]) == 2
 
